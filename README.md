@@ -1,8 +1,8 @@
-# Dynamic Glass Dock
+![Dynamic Glass Dock](docs/images/title.png)
+
+![Icons growing as the pointer moves along the dock](docs/images/magnify.gif)
 
 A macOS-style dock for Linux that turns **every** app icon into a matching glass tile. Pin any app and its icon is restyled automatically: no icon pack, no manual editing.
-
-![The dock in grayscale](docs/images/hero.png)
 
 - **Any icon works.** Round logos, folders, odd shapes and old square icons all become the same rounded glass tile.
 - **Your own icons.** Right-click any app to give it a different picture. It gets the same glass look.
@@ -28,7 +28,7 @@ Dynamic Glass Dock is a modified build of the [Noctalia](https://noctalia.dev/) 
 
 ![All icon styles](docs/images/styles.png)
 
-![Magnification](docs/images/magnify.gif)
+![The dock in grayscale](docs/images/hero.png)
 
 ## What you need
 
