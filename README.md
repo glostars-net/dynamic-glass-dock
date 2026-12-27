@@ -8,7 +8,7 @@ A macOS-style dock for Linux that turns **every** app icon into a matching glass
 - **Your own icons.** Right-click any app to give it a different picture. It gets the same glass look.
 - **Eight looks,** switched live from the settings window or the command line.
 - **Smooth motion.** Magnification, reordering and dropping run on springs, so icons glide instead of jumping.
-- **Quiet feedback.** Icons press in and light up when you click them, and a very soft tick follows the pointer from icon to icon. Both can be turned off.
+- **Quiet feedback.** Icons press in and light up when you click them, and a soft, low tap follows the pointer from icon to icon. Pick from four sounds, or turn either one off.
 - **Light.** It uses about as much processor time and memory as the standard dock. [See the measurements.](#speed-and-memory)
 
 Dynamic Glass Dock is a modified build of the [Noctalia](https://noctalia.dev/) desktop shell, whose dock it extends. You get all of Noctalia with this dock in it.
@@ -115,7 +115,22 @@ dynamic-glass-dock icon firefox reset
 
 ### Sound and click effect
 
-Both are under **Feedback** in **Settings > Dock**, with a volume slider for the hover sound. The sound also needs **Shell Sounds**, under **Services** in the settings, and it follows Noctalia's sound volume.
+Both are under **Feedback** in **Settings > Dock**, with a volume slider for the hover sound and a choice of four:
+
+| Sound | What it is like |
+| --- | --- |
+| Soft | Low and rounded, the default |
+| Wood | A little higher, more of a knock |
+| Deep | The lowest, a dull thump |
+| Tick | Short and high |
+
+Choosing one plays it. Or from a terminal:
+
+```bash
+dynamic-glass-dock msg config-set dock.hover_sound_type '"wood"'
+```
+
+The sound also needs **Shell Sounds**, under **Services** in the settings, and it follows Noctalia's sound volume.
 
 ### Settings file
 
@@ -124,12 +139,13 @@ The same options in `~/.config/noctalia/config.toml`:
 ```toml
 [dock]
 enabled = true
-icon_style = "grayscale" # original, automatic, color, light, dark, grayscale, clear, tinted
-icon_tint = "primary"    # a theme color or "#rrggbb", used by tinted
-icon_glass = 1.0         # 0.0 is flat, 1.0 is full glass
-click_effect = true      # icons press in and light up
-hover_sound = true       # a soft tick on each icon
-hover_sound_volume = 0.5 # 0.0 to 1.0
+icon_style = "grayscale"  # original, automatic, color, light, dark, grayscale, clear, tinted
+icon_tint = "primary"     # a theme color or "#rrggbb", used by tinted
+icon_glass = 1.0          # 0.0 is flat, 1.0 is full glass
+click_effect = true       # icons press in and light up
+hover_sound = true        # a soft tap on each icon
+hover_sound_type = "soft" # soft, wood, deep or tick
+hover_sound_volume = 0.5  # 0.0 to 1.0
 
 [dock.app_icons] # by the app's ID, as listed under Pinned Apps
 firefox = "~/Pictures/my-firefox.svg"
@@ -191,7 +207,7 @@ Measured against the official Noctalia v5.8.0 with 12 apps in the dock, on an 8-
 | Processor time to start | 0.21 to 0.24 s | 0.26 to 0.27 s |
 | Program size | 28 MB | 25 MB |
 
-- Nothing is drawn while the dock is still, and the sound stream closes three seconds after the last tick.
+- Nothing is drawn while the dock is still, and the sound stream closes three seconds after the last tap.
 - Restyled icons are kept in a cache of at most 4 MB.
 - The dock was run under AddressSanitizer and UndefinedBehaviorSanitizer while hovering, clicking, dragging, changing icons and switching every style and edge. They found no memory errors and no leaks from the dock. About 14,000 deliberately odd images went through the icon code the same way.
 

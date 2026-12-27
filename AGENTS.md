@@ -45,6 +45,7 @@ official source, applies `patches/` and `overlay/`, compiles it and installs it 
 | `icon APP IMAGE` | `[dock.app_icons]`, one line per app | an image file or an icon name; `icon APP reset` goes back |
 | `msg config-set dock.click_effect false` | `click_effect` | `true`, `false` |
 | `msg config-set dock.hover_sound false` | `hover_sound` | `true`, `false`; also needs `[audio] enable_sounds = true` |
+| `msg config-set dock.hover_sound_type '"NAME"'` | `hover_sound_type` | `soft`, `wood`, `deep`, `tick` |
 | `msg config-set dock.hover_sound_volume N` | `hover_sound_volume` | `0.0` to `1.0` |
 
 `APP` is the desktop file's name without `.desktop`, as in `dock.pinned`. Every option is also in Settings > Dock.

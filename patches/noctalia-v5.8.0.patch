@@ -1,5 +1,5 @@
 diff --git a/assets/translations/en.json b/assets/translations/en.json
-index d904c4f..f0d7db7 100644
+index d904c4f..c2c269f 100644
 --- a/assets/translations/en.json
 +++ b/assets/translations/en.json
 @@ -790,9 +790,12 @@
@@ -40,10 +40,16 @@ index d904c4f..f0d7db7 100644
          "idle": "Idle",
          "interface": "Interface",
          "keybinds": "Keybinds",
-@@ -1615,6 +1621,16 @@
+@@ -1615,6 +1621,22 @@
            "none": "None"
          }
        },
++      "dock-hover-sound": {
++        "deep": "Deep",
++        "soft": "Soft",
++        "tick": "Tick",
++        "wood": "Wood"
++      },
 +      "dock-icon-style": {
 +        "automatic": "Automatic",
 +        "clear": "Clear",
@@ -57,7 +63,7 @@ index d904c4f..f0d7db7 100644
        "dock-launcher-position": {
          "end": "End",
          "none": "None",
-@@ -2366,6 +2382,10 @@
+@@ -2366,6 +2388,10 @@
            "description": "Inside outline width for the dock",
            "label": "Border Width"
          },
@@ -68,13 +74,17 @@ index d904c4f..f0d7db7 100644
          "compositor-blur": {
            "description": "Allow the compositor to blur behind the dock when the background effect protocol is available",
            "label": "Compositor Blur"
-@@ -2401,6 +2421,22 @@
+@@ -2401,6 +2427,26 @@
          "ends-margin": {
            "description": "Inset from each end of the dock along its main axis"
          },
 +        "hover-sound": {
-+          "description": "Play a very soft tick as the pointer moves onto an icon; Shell Sounds must be on",
++          "description": "Play a very soft tap as the pointer moves onto an icon; Shell Sounds must be on",
 +          "label": "Hover Sound"
++        },
++        "hover-sound-type": {
++          "description": "Soft is low and rounded, Wood is more of a knock, Deep is a dull thump and Tick is short and high",
++          "label": "Sound"
 +        },
 +        "hover-sound-volume": {
 +          "description": "Volume of the hover sound, on top of the shell's sound volume",
@@ -91,7 +101,7 @@ index d904c4f..f0d7db7 100644
          "icon-saturation": {
            "description": "Color saturation of application icons; 0 is grayscale",
            "label": "Icon Saturation"
-@@ -2413,6 +2449,14 @@
+@@ -2413,6 +2459,14 @@
            "description": "Size of dock icons in pixels",
            "label": "Icon Size"
          },
@@ -107,39 +117,42 @@ index d904c4f..f0d7db7 100644
            "description": "Opacity of unfocused dock icons",
            "label": "Inactive Icon Opacity"
 diff --git a/docs/user/dock/index.mdx b/docs/user/dock/index.mdx
-index 4c8e469..6c792e7 100644
+index 4c8e469..c0493b1 100644
 --- a/docs/user/dock/index.mdx
 +++ b/docs/user/dock/index.mdx
-@@ -53,6 +53,9 @@ active_scale        = 1.0
+@@ -53,6 +53,10 @@ active_scale        = 1.0
  inactive_scale      = 0.85
  magnification       = true
  magnification_scale = 1.45
 +click_effect        = true
 +hover_sound         = true
++hover_sound_type    = "soft"
 +hover_sound_volume  = 0.5
  active_opacity      = 1.0
  inactive_opacity    = 0.85
  icon_saturation     = 1.0
-@@ -109,6 +112,9 @@ pinned = ["firefox", "code", "kitty"]
+@@ -109,6 +113,10 @@ pinned = ["firefox", "code", "kitty"]
  | `inactive_opacity`                                                                 | number | `0.85`            | Opacity for other apps.                                                                                                                               |
  | `magnification`                                                                    | bool   | `true`            | Magnify icons near the pointer. See [Magnification](#magnification).                                                                                  |
  | `magnification_scale`                                                              | number | `1.45`            | Maximum scale at the pointer, 1.0 to 2.0. `1.0` turns magnification off.                                                                              |
 +| `click_effect`                                                                     | bool   | `true`            | Press icons in and light them up on click. Without animations, icons only darken while pressed.                                                       |
-+| `hover_sound`                                                                      | bool   | `true`            | Soft tick when the pointer moves onto an icon. Needs `[audio].enable_sounds`.                                                                         |
++| `hover_sound`                                                                      | bool   | `true`            | Soft tap when the pointer moves onto an icon. Needs `[audio].enable_sounds`.                                                                          |
++| `hover_sound_type`                                                                 | string | `"soft"`          | `soft`, `wood`, `deep` or `tick`.                                                                                                                     |
 +| `hover_sound_volume`                                                               | number | `0.5`             | Volume of the hover sound, `0` to `1`, on top of `[audio].sound_volume`.                                                                              |
  | `show_instance_count`                                                              | bool   | `true`            | Badge with the window count when an app has 2+ windows.                                                                                               |
  | `show_dots`                                                                        | bool   | `false`           | Running-window dots below icons.                                                                                                                      |
  
 diff --git a/example.toml b/example.toml
-index d810f3c..3b9cf91 100644
+index d810f3c..aca2cb0 100644
 --- a/example.toml
 +++ b/example.toml
-@@ -489,6 +489,9 @@ active_scale        = 1.0
+@@ -489,6 +489,10 @@ active_scale        = 1.0
  inactive_scale      = 0.85
  magnification       = true
  magnification_scale = 1.45
 +click_effect        = true          # press icons in and light them up on click
-+hover_sound         = true          # soft tick when the pointer moves onto an icon
++hover_sound         = true          # soft tap when the pointer moves onto an icon
++hover_sound_type    = "soft"        # soft | wood | deep | tick
 +hover_sound_volume  = 0.5           # on top of audio.sound_volume
  active_opacity      = 1.0
  inactive_opacity    = 0.85
@@ -169,7 +182,7 @@ index 4a4d38c..308ed4f 100644
        auto cachedBytes = FileUtils::readBinaryFile(cachePath->string());
        if (!cachedBytes.empty()) {
 diff --git a/meson.build b/meson.build
-index b8653f1..89aae4e 100644
+index b8653f1..714ce08 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -558,6 +558,7 @@ _noctalia_sources = files(
@@ -215,6 +228,15 @@ index b8653f1..89aae4e 100644
      'dock_pinned_apps',
      'enterprise_credentials',
      'event_link',
+@@ -1419,7 +1427,7 @@ if build_tests
+         test_args = [meson.project_source_root() / 'assets']
+       elif test_name == 'i18n_supported_languages'
+         test_args = [meson.project_source_root() / 'assets' / 'translations']
+-      elif test_name == 'settings_search'
++      elif test_name in ['dock_hover_sound', 'settings_search']
+         test_args = [meson.project_source_root() / 'assets']
+       endif
+       test(test_name, test_exe, args: test_args)
 diff --git a/src/app/application_ui.cpp b/src/app/application_ui.cpp
 index ee67074..abfc72e 100644
 --- a/src/app/application_ui.cpp
@@ -242,7 +264,7 @@ index ee67074..abfc72e 100644
        .scriptApi = &m_scriptApi,
        .fileWatcher = &m_fileWatcher,
 diff --git a/src/config/config_types.cpp b/src/config/config_types.cpp
-index b1b7509..462c61b 100644
+index b1b7509..5c14692 100644
 --- a/src/config/config_types.cpp
 +++ b/src/config/config_types.cpp
 @@ -687,6 +687,15 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
@@ -261,7 +283,7 @@ index b1b7509..462c61b 100644
    if (override.colorizeIcons) {
      resolved.colorizeIcons = *override.colorizeIcons;
    }
-@@ -772,6 +781,15 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
+@@ -772,6 +781,18 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
    if (override.magnificationScale) {
      resolved.magnificationScale = *override.magnificationScale;
    }
@@ -271,6 +293,9 @@ index b1b7509..462c61b 100644
 +  if (override.hoverSound) {
 +    resolved.hoverSound = *override.hoverSound;
 +  }
++  if (override.hoverSoundType) {
++    resolved.hoverSoundType = *override.hoverSoundType;
++  }
 +  if (override.hoverSoundVolume) {
 +    resolved.hoverSoundVolume = *override.hoverSoundVolume;
 +  }
@@ -278,10 +303,10 @@ index b1b7509..462c61b 100644
      resolved.activeOpacity = *override.activeOpacity;
    }
 diff --git a/src/config/config_types.h b/src/config/config_types.h
-index e34682b..88e5816 100644
+index e34682b..05ff898 100644
 --- a/src/config/config_types.h
 +++ b/src/config/config_types.h
-@@ -700,6 +700,29 @@ constexpr EnumOption<DockLauncherPosition> kDockLauncherPositions[] = {
+@@ -700,6 +700,44 @@ constexpr EnumOption<DockLauncherPosition> kDockLauncherPositions[] = {
      {DockLauncherPosition::End, "end", "settings.options.dock-launcher-position.end"},
  };
  
@@ -308,10 +333,25 @@ index e34682b..88e5816 100644
 +    {DockIconStyle::Tinted, "tinted", "settings.options.dock-icon-style.tinted"},
 +};
 +
++// What moving onto a dock icon sounds like. The keys are also part of the sound files' names.
++enum class DockHoverSound : std::uint8_t {
++  Soft = 0,
++  Wood = 1,
++  Deep = 2,
++  Tick = 3,
++};
++
++constexpr EnumOption<DockHoverSound> kDockHoverSounds[] = {
++    {DockHoverSound::Soft, "soft", "settings.options.dock-hover-sound.soft"},
++    {DockHoverSound::Wood, "wood", "settings.options.dock-hover-sound.wood"},
++    {DockHoverSound::Deep, "deep", "settings.options.dock-hover-sound.deep"},
++    {DockHoverSound::Tick, "tick", "settings.options.dock-hover-sound.tick"},
++};
++
  struct DockMonitorOverride {
    // tableName is the TOML subtable key; match may be overridden explicitly.
    std::string tableName;
-@@ -710,6 +733,9 @@ struct DockMonitorOverride {
+@@ -710,6 +748,9 @@ struct DockMonitorOverride {
    std::optional<std::int32_t> iconSize;
    std::optional<bool> iconShadow;
    std::optional<float> iconSaturation;
@@ -321,33 +361,38 @@ index e34682b..88e5816 100644
    std::optional<bool> colorizeIcons;
    std::optional<std::int32_t> mainAxisPadding;
    std::optional<std::int32_t> crossAxisPadding;
-@@ -737,6 +763,9 @@ struct DockMonitorOverride {
+@@ -737,6 +778,10 @@ struct DockMonitorOverride {
    std::optional<float> inactiveScale;
    std::optional<bool> magnification;
    std::optional<float> magnificationScale;
 +  std::optional<bool> clickEffect;
 +  std::optional<bool> hoverSound;
++  std::optional<DockHoverSound> hoverSoundType;
 +  std::optional<float> hoverSoundVolume;
    std::optional<float> activeOpacity;
    std::optional<float> inactiveOpacity;
    std::optional<bool> showDots;
-@@ -785,9 +814,15 @@ struct DockConfig {
+@@ -785,9 +830,16 @@ struct DockConfig {
    float inactiveScale = 0.85F;      // non-focused app icon scale
    bool magnification = true;        // magnify icons near the pointer (macOS-style)
    float magnificationScale = 1.45F; // max icon scale multiplier at the pointer center
+-  float activeOpacity = 1.0F;       // focused app icon opacity
+-  float inactiveOpacity = 0.85F;    // non-focused app icon opacity
+-  float iconSaturation = 1.0F;      // app icon saturation (0 = grayscale)
 +  bool clickEffect = true;          // icons press in and light up when clicked
-+  bool hoverSound = true;           // soft tick as the pointer moves onto an icon
-+  float hoverSoundVolume = 0.5F;    // on top of audio.sound_volume
-   float activeOpacity = 1.0F;       // focused app icon opacity
-   float inactiveOpacity = 0.85F;    // non-focused app icon opacity
-   float iconSaturation = 1.0F;      // app icon saturation (0 = grayscale)
++  bool hoverSound = true;           // soft tap as the pointer moves onto an icon
++  DockHoverSound hoverSoundType = DockHoverSound::Soft;
++  float hoverSoundVolume = 0.5F; // on top of audio.sound_volume
++  float activeOpacity = 1.0F;    // focused app icon opacity
++  float inactiveOpacity = 0.85F; // non-focused app icon opacity
++  float iconSaturation = 1.0F;   // app icon saturation (0 = grayscale)
 +  DockIconStyle iconStyle = DockIconStyle::Original;
 +  ColorSpec iconTint = colorSpecFromRole(ColorRole::Primary); // color of the Tinted icon style
 +  float iconGlass = 1.0F;                                     // strength of the glass lighting on styled icons
    bool colorizeIcons = false;
    bool showDots = false;         // show optional running window dots below app icons
    bool showInstanceCount = true; // show a badge with count when app has >1 window
-@@ -796,6 +831,8 @@ struct DockConfig {
+@@ -796,6 +848,8 @@ struct DockConfig {
    std::string launcherCustomImage;          // image path; overrides launcherIcon glyph when set
    bool launcherCustomImageColorize = false; // tint the custom image with the icon color role
    std::vector<std::string> pinned;          // desktop entry IDs to always show
@@ -357,7 +402,7 @@ index e34682b..88e5816 100644
    bool operator==(const DockConfig&) const = default;
  };
 diff --git a/src/config/schema/config_schema_dock.cpp b/src/config/schema/config_schema_dock.cpp
-index 73dfdf4..3f551ce 100644
+index 73dfdf4..71357bd 100644
 --- a/src/config/schema/config_schema_dock.cpp
 +++ b/src/config/schema/config_schema_dock.cpp
 @@ -19,6 +19,9 @@ namespace noctalia::config::schema {
@@ -370,17 +415,18 @@ index 73dfdf4..3f551ce 100644
            optionalBoolField(&DockMonitorOverride::colorizeIcons, "colorize_icons"),
            optionalIntField(&DockMonitorOverride::mainAxisPadding, "main_axis_padding", kDockPaddingRange),
            optionalIntField(&DockMonitorOverride::crossAxisPadding, "cross_axis_padding", kDockPaddingRange),
-@@ -68,6 +71,9 @@ namespace noctalia::config::schema {
+@@ -68,6 +71,10 @@ namespace noctalia::config::schema {
            optionalFloatField(
                &DockMonitorOverride::magnificationScale, "magnification_scale", kDockMagnificationScaleRange
            ),
 +          optionalBoolField(&DockMonitorOverride::clickEffect, "click_effect"),
 +          optionalBoolField(&DockMonitorOverride::hoverSound, "hover_sound"),
++          optionalEnumField(&DockMonitorOverride::hoverSoundType, "hover_sound_type", kDockHoverSounds),
 +          optionalFloatField(&DockMonitorOverride::hoverSoundVolume, "hover_sound_volume", kUnitRange),
            optionalFloatField(&DockMonitorOverride::activeOpacity, "active_opacity", kUnitRange),
            optionalFloatField(&DockMonitorOverride::inactiveOpacity, "inactive_opacity", kUnitRange),
            optionalBoolField(&DockMonitorOverride::showDots, "show_dots"),
-@@ -90,6 +96,9 @@ namespace noctalia::config::schema {
+@@ -90,6 +97,9 @@ namespace noctalia::config::schema {
          field(&DockConfig::iconSize, "icon_size", kDockIconSizeRange),
          field(&DockConfig::iconShadow, "icon_shadow"),
          field(&DockConfig::iconSaturation, "icon_saturation", kUnitRange),
@@ -390,17 +436,18 @@ index 73dfdf4..3f551ce 100644
          field(&DockConfig::colorizeIcons, "colorize_icons"),
          field(&DockConfig::mainAxisPadding, "main_axis_padding", kDockPaddingRange),
          field(&DockConfig::crossAxisPadding, "cross_axis_padding", kDockPaddingRange),
-@@ -148,6 +157,9 @@ namespace noctalia::config::schema {
+@@ -148,6 +158,10 @@ namespace noctalia::config::schema {
          field(&DockConfig::inactiveScale, "inactive_scale", kDockInactiveScaleRange),
          field(&DockConfig::magnification, "magnification"),
          field(&DockConfig::magnificationScale, "magnification_scale", kDockMagnificationScaleRange),
 +        field(&DockConfig::clickEffect, "click_effect"),
 +        field(&DockConfig::hoverSound, "hover_sound"),
++        enumField(&DockConfig::hoverSoundType, "hover_sound_type", kDockHoverSounds),
 +        field(&DockConfig::hoverSoundVolume, "hover_sound_volume", kUnitRange),
          field(&DockConfig::activeOpacity, "active_opacity", kUnitRange),
          field(&DockConfig::inactiveOpacity, "inactive_opacity", kUnitRange),
          field(&DockConfig::showDots, "show_dots"),
-@@ -157,6 +169,7 @@ namespace noctalia::config::schema {
+@@ -157,6 +171,7 @@ namespace noctalia::config::schema {
          pathStringField(&DockConfig::launcherCustomImage, "launcher_custom_image"),
          field(&DockConfig::launcherCustomImageColorize, "launcher_custom_image_colorize"),
          field(&DockConfig::pinned, "pinned"),
@@ -409,10 +456,10 @@ index 73dfdf4..3f551ce 100644
              &DockConfig::monitorOverrides, "monitor", dockMonitorOverrideSchema(),
              [](DockMonitorOverride& out, std::string_view name) {
 diff --git a/src/pipewire/sound_player.cpp b/src/pipewire/sound_player.cpp
-index b6bd776..41de976 100644
+index b6bd776..c55415f 100644
 --- a/src/pipewire/sound_player.cpp
 +++ b/src/pipewire/sound_player.cpp
-@@ -1,7 +1,9 @@
+@@ -1,13 +1,16 @@
  #include "pipewire/sound_player.h"
  
 +#include "core/files/resource_paths.h"
@@ -422,7 +469,14 @@ index b6bd776..41de976 100644
  #include "system/freedesktop_key_file.h"
  
  #include <algorithm>
-@@ -18,6 +20,7 @@
+ #include <array>
+ #include <cmath>
+ #include <cstring>
++#include <format>
+ #include <map>
+ #include <pipewire/pipewire.h>
+ #include <ranges>
+@@ -18,6 +21,7 @@
  #include <spa/pod/builder.h>
  #include <spa/utils/result.h>
  #include <string_view>
@@ -430,47 +484,45 @@ index b6bd776..41de976 100644
  
  namespace {
  
-@@ -279,6 +282,7 @@ SoundPlayer::~SoundPlayer() {
+@@ -279,6 +283,7 @@ SoundPlayer::~SoundPlayer() {
      }
    }
    m_active.clear();
-+  m_hoverTicks.reset();
++  m_hoverSounds.clear();
    if (m_threadLoop != nullptr) {
      pw_thread_loop_destroy(m_threadLoop);
    }
-@@ -336,6 +340,38 @@ void SoundPlayer::play(std::string_view name) {
+@@ -336,6 +341,36 @@ void SoundPlayer::play(std::string_view name) {
    playBuffer(std::string(name), it->second);
  }
  
-+void SoundPlayer::loadHoverTicks() {
-+  std::vector<std::vector<float>> sounds;
-+  for (const std::string_view file :
-+       {"sounds/dock-hover-1.wav", "sounds/dock-hover-2.wav", "sounds/dock-hover-3.wav"}) {
-+    const fs::path path = paths::assetPath(file);
++std::unique_ptr<TickStream> SoundPlayer::loadHoverSound(std::string_view name) const {
++  std::vector<std::vector<float>> takes;
++  for (int take = 1; take <= 3; ++take) {
++    const fs::path path = paths::assetPath(std::format("sounds/dock-hover-{}-{}.wav", name, take));
 +    SoundBuffer buffer;
 +    if (const auto error = decode(path, buffer)) {
 +      kLog.warn("failed to load {}: {}", path.string(), *error);
 +    } else if (buffer.channels != 1 || buffer.sampleRate != TickStream::kSampleRate) {
 +      kLog.warn("{} must be mono at {} Hz", path.string(), TickStream::kSampleRate);
 +    } else {
-+      sounds.push_back(std::move(buffer.samples));
++      takes.push_back(std::move(buffer.samples));
 +    }
 +  }
-+  if (!sounds.empty()) {
-+    m_hoverTicks = std::make_unique<TickStream>(m_loop, std::move(sounds));
-+  }
++  return takes.empty() ? nullptr : std::make_unique<TickStream>(m_loop, std::move(takes));
 +}
 +
-+void SoundPlayer::playHoverTick(float volume, float level) {
++void SoundPlayer::playHoverSound(std::string_view name, float volume, float level) {
 +  if (!m_shellSoundsEnabled || m_loop == nullptr) {
 +    return;
 +  }
-+  if (!std::exchange(m_hoverTicksLoaded, true)) {
++  const auto [it, isNew] = m_hoverSounds.try_emplace(std::string(name));
++  if (isNew) {
 +    const ThreadLoopLock lock(m_threadLoop);
-+    loadHoverTicks();
++    it->second = loadHoverSound(name);
 +  }
-+  if (m_hoverTicks != nullptr) {
-+    m_hoverTicks->play(std::pow(m_volume * std::clamp(volume, 0.0F, 1.0F), kUiSoundGamma) * level);
++  if (it->second != nullptr) {
++    it->second->play(std::pow(m_volume * std::clamp(volume, 0.0F, 1.0F), kUiSoundGamma) * level);
 +  }
 +}
 +
@@ -478,7 +530,7 @@ index b6bd776..41de976 100644
    const auto ownerIt = m_pluginBuffers.find(ownerId);
    if (ownerIt == m_pluginBuffers.end()) {
 diff --git a/src/pipewire/sound_player.h b/src/pipewire/sound_player.h
-index e18b366..138c59e 100644
+index e18b366..2d258d8 100644
 --- a/src/pipewire/sound_player.h
 +++ b/src/pipewire/sound_player.h
 @@ -14,6 +14,7 @@
@@ -493,9 +545,9 @@ index e18b366..138c59e 100644
    SoundPlayer& operator=(const SoundPlayer&) = delete;
  
    void play(std::string_view name);
-+  // The soft tick for moving onto a dock icon. `volume` is its own slider, on top of the shell's sound volume;
-+  // `level` scales the result, both 0 to 1.
-+  void playHoverTick(float volume, float level);
++  // The soft sound for moving onto a dock icon, by its config key. `volume` is its own slider, on top of the shell's
++  // sound volume; `level` scales the result, both 0 to 1.
++  void playHoverSound(std::string_view name, float volume, float level);
    void setTheme(std::string theme);
    void setShellSoundsEnabled(bool enabled);
    void setEventEnabled(std::string_view event, bool enabled);
@@ -503,16 +555,15 @@ index e18b366..138c59e 100644
  
    [[nodiscard]] static std::optional<std::string> decode(const std::filesystem::path& path, SoundBuffer& out);
    void loadThemeSounds();
-+  void loadHoverTicks();
++  [[nodiscard]] std::unique_ptr<TickStream> loadHoverSound(std::string_view name) const;
    void playBuffer(const std::string& name, const std::shared_ptr<const SoundBuffer>& buffer);
  
    void processStream(ActiveStream& streamState);
-@@ -89,4 +94,6 @@ private:
+@@ -89,4 +94,5 @@ private:
    std::unordered_map<std::uint64_t, std::unordered_map<std::string, std::shared_ptr<const SoundBuffer>>>
        m_pluginBuffers;
    std::vector<std::unique_ptr<ActiveStream>> m_active;
-+  std::unique_ptr<TickStream> m_hoverTicks;
-+  bool m_hoverTicksLoaded = false;
++  std::unordered_map<std::string, std::unique_ptr<TickStream>> m_hoverSounds; // loaded when first played
  };
 diff --git a/src/shell/dialogs/file_entry_tile.cpp b/src/shell/dialogs/file_entry_tile.cpp
 index 9b8bb53..bd80627 100644
@@ -587,7 +638,7 @@ index 2e44c48..bb4693a 100644
 +  FallbackResolver m_requestedContext;
  };
 diff --git a/src/shell/dock/dock.cpp b/src/shell/dock/dock.cpp
-index c9ee151..f41887c 100644
+index c9ee151..8da7fce 100644
 --- a/src/shell/dock/dock.cpp
 +++ b/src/shell/dock/dock.cpp
 @@ -5,23 +5,32 @@
@@ -623,7 +674,7 @@ index c9ee151..f41887c 100644
  #include "wayland/surface.h"
  
  #include <algorithm>
-@@ -222,6 +231,27 @@ namespace {
+@@ -222,6 +231,29 @@ namespace {
             });
    }
  
@@ -636,6 +687,7 @@ index c9ee151..f41887c 100644
 +    next.appIcons = previous.appIcons;
 +    next.clickEffect = previous.clickEffect;
 +    next.hoverSound = previous.hoverSound;
++    next.hoverSoundType = previous.hoverSoundType;
 +    next.hoverSoundVolume = previous.hoverSoundVolume;
 +    for (std::size_t i = 0; i < next.monitorOverrides.size(); ++i) {
 +      auto& override = next.monitorOverrides[i];
@@ -643,6 +695,7 @@ index c9ee151..f41887c 100644
 +      override.pinned = previousOverride.pinned;
 +      override.clickEffect = previousOverride.clickEffect;
 +      override.hoverSound = previousOverride.hoverSound;
++      override.hoverSoundType = previousOverride.hoverSoundType;
 +      override.hoverSoundVolume = previousOverride.hoverSoundVolume;
 +    }
 +    return next == previous;
@@ -651,7 +704,7 @@ index c9ee151..f41887c 100644
    std::vector<std::string> dockPinnedOverridePath(const shell::dock::DockInstance& instance) {
      if (instance.pinnedOverridden && !instance.monitorOverrideTable.empty()) {
        return {"dock", "monitor", instance.monitorOverrideTable, "pinned"};
-@@ -255,6 +285,12 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
+@@ -255,6 +287,12 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
          if (newCfg == m_lastDockConfig && newShadow == m_lastShadow && newBarLayerStack == m_lastBarLayerStack) {
            return;
          }
@@ -664,7 +717,7 @@ index c9ee151..f41887c 100644
          if (newBarLayerStack != m_lastBarLayerStack && newCfg == m_lastDockConfig && newShadow == m_lastShadow) {
            kLog.info("bar layer stack changed; recreating dock surfaces");
          }
-@@ -287,6 +323,32 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
+@@ -287,6 +325,37 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
    return true;
  }
  
@@ -672,6 +725,10 @@ index c9ee151..f41887c 100644
 +// nor hides mid-gesture.
 +void Dock::applyItemsChange() {
 +  const auto& cfg = m_config->config().dock;
++  if (cfg.hoverSoundType != m_lastDockConfig.hoverSoundType && cfg.hoverSound && m_soundPlayer != nullptr) {
++    // Let the newly chosen sound be heard.
++    m_soundPlayer->playHoverSound(enumToKey(kDockHoverSounds, cfg.hoverSoundType), cfg.hoverSoundVolume, 1.0F);
++  }
 +  m_lastDockConfig = cfg;
 +  const auto& outputs = m_platform->outputs();
 +  for (auto& inst : m_instances) {
@@ -683,6 +740,7 @@ index c9ee151..f41887c 100644
 +    inst->config.pinned = resolved.pinned;
 +    inst->config.clickEffect = resolved.clickEffect;
 +    inst->config.hoverSound = resolved.hoverSound;
++    inst->config.hoverSoundType = resolved.hoverSoundType;
 +    inst->config.hoverSoundVolume = resolved.hoverSoundVolume;
 +    inst->config.appIcons = cfg.appIcons;
 +    const auto* override = matchingDockMonitorOverride(cfg, *it);
@@ -697,7 +755,7 @@ index c9ee151..f41887c 100644
  void Dock::reload() {
    kLog.info("reloading config");
    const auto& cfg = m_config->config().dock;
-@@ -397,6 +459,10 @@ void Dock::detachInstanceState(shell::dock::DockInstance& inst) {
+@@ -397,6 +466,10 @@ void Dock::detachInstanceState(shell::dock::DockInstance& inst) {
    if (m_hoveredInstance == &inst) {
      m_hoveredInstance = nullptr;
    }
@@ -708,7 +766,7 @@ index c9ee151..f41887c 100644
    if (m_popupOwnerInstance == &inst) {
      m_itemMenu.reset();
      m_popupOwnerInstance = nullptr;
-@@ -473,6 +539,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
+@@ -473,6 +546,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
        break;
      }
      m_hoveredInstance = it->second;
@@ -716,7 +774,7 @@ index c9ee151..f41887c 100644
      shell::dock::DockInstance* const entered = m_hoveredInstance;
      shell::dock::setDockPointerInside(*entered, true);
      entered->inputDispatcher.pointerEnter(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
-@@ -526,6 +593,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
+@@ -526,6 +600,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
      if (m_hoveredInstance != hovered) {
        break;
      }
@@ -724,7 +782,7 @@ index c9ee151..f41887c 100644
      updateHoverZoomPointer(*m_hoveredInstance, static_cast<float>(event.sx), static_cast<float>(event.sy));
      break;
    }
-@@ -788,13 +856,23 @@ void Dock::createInstance(const WaylandOutput& output) {
+@@ -788,13 +863,23 @@ void Dock::createInstance(const WaylandOutput& output) {
          needsUpdate, needsLayout
      );
    });
@@ -751,7 +809,7 @@ index c9ee151..f41887c 100644
      }
    });
    instance->surface->setAnimationManager(&instance->animations);
-@@ -944,6 +1022,33 @@ void Dock::clearHoverZoomPointer(shell::dock::DockInstance& instance) {
+@@ -944,6 +1029,35 @@ void Dock::clearHoverZoomPointer(shell::dock::DockInstance& instance) {
    shell::dock::clearHoverZoom(instance, instance.snapshot);
  }
  
@@ -778,14 +836,16 @@ index c9ee151..f41887c 100644
 +      || instance.hideOpacity < 0.999F;
 +  const auto level = m_hoverSoundGate.move(item, event.sx, event.sy, muted, std::chrono::steady_clock::now());
 +  if (level) {
-+    m_soundPlayer->playHoverTick(instance.config.hoverSoundVolume, *level);
++    m_soundPlayer->playHoverSound(
++        enumToKey(kDockHoverSounds, instance.config.hoverSoundType), instance.config.hoverSoundVolume, *level
++    );
 +  }
 +}
 +
  // ── Private: item context menu (right-click) ──────────────────────────────────
  
  void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, float mainPos) {
-@@ -964,6 +1069,7 @@ void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, flo
+@@ -964,6 +1078,7 @@ void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, flo
    shell::dock::dismissDockTooltip();
    shell::dock::applyDragVisuals(instance, cfg);
    if (instance.surface != nullptr) {
@@ -793,7 +853,7 @@ index c9ee151..f41887c 100644
      instance.surface->requestRedraw();
    }
  }
-@@ -982,6 +1088,7 @@ void Dock::updateDrag(shell::dock::DockInstance& instance, float mainPos) {
+@@ -982,6 +1097,7 @@ void Dock::updateDrag(shell::dock::DockInstance& instance, float mainPos) {
  
    shell::dock::applyDragVisuals(instance, cfg);
    if (instance.surface != nullptr) {
@@ -801,7 +861,7 @@ index c9ee151..f41887c 100644
      instance.surface->requestRedraw();
    }
  }
-@@ -1007,12 +1114,15 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
+@@ -1007,12 +1123,15 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
    }
  
    const auto& cfg = instance.config;
@@ -819,7 +879,7 @@ index c9ee151..f41887c 100644
        instance.surface->requestRedraw();
      }
      return;
-@@ -1026,6 +1136,23 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
+@@ -1026,6 +1145,23 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
      --insertAt;
    }
    pinnedList.insert(pinnedList.begin() + static_cast<std::ptrdiff_t>(insertAt), std::move(moved));
@@ -843,7 +903,7 @@ index c9ee151..f41887c 100644
    ConfigService* config = m_config;
    auto path = dockPinnedOverridePath(instance);
    DeferredCall::callLater([config, path = std::move(path), pinnedList = std::move(pinnedList)] mutable {
-@@ -1176,6 +1303,7 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
+@@ -1176,6 +1312,7 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
    }
  
    m_popupOwnerInstance = &instance;
@@ -851,7 +911,7 @@ index c9ee151..f41887c 100644
  
    auto windows = shell::dock::windowsForDockItem(
        *m_platform, action.windowLookupIdLower, action.windowLookupWmClassLower,
-@@ -1242,8 +1370,13 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
+@@ -1242,8 +1379,13 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
              }
              m_config->setOverride(pinnedPath, std::move(pinnedList));
            },
@@ -865,7 +925,7 @@ index c9ee151..f41887c 100644
  
    auto* layerSurface =
        instance.surface != nullptr ? m_platform->layerSurfaceFor(instance.surface->wlSurface()) : nullptr;
-@@ -1256,6 +1389,124 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
+@@ -1256,6 +1398,124 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
    }
  }
  
@@ -2314,7 +2374,7 @@ index 96f987f..a71d01c 100644
      std::shared_ptr<const ToplevelIconPixels> customIconPixels;
      bool running = false;
 diff --git a/src/shell/settings/settings_registry_dock.cpp b/src/shell/settings/settings_registry_dock.cpp
-index 673d8ee..f1914be 100644
+index 673d8ee..81f670a 100644
 --- a/src/shell/settings/settings_registry_dock.cpp
 +++ b/src/shell/settings/settings_registry_dock.cpp
 @@ -2,17 +2,60 @@
@@ -2413,7 +2473,7 @@ index 673d8ee..f1914be 100644
        entries.push_back(makeEntry(
            SettingsSection::Dock, "behavior", tr("settings.schema.shared.auto-hide.label"),
            tr("settings.schema.dock.auto-hide.description"), path("auto_hide"),
-@@ -282,6 +353,30 @@ namespace settings::registry {
+@@ -282,6 +353,41 @@ namespace settings::registry {
            tr("settings.schema.dock.inactive-icon-opacity.description"), path("inactive_opacity"),
            sliderFor(dock.inactiveOpacity, noctalia::config::schema::kUnitRange, false), "unfocused alpha", true
        ));
@@ -2425,13 +2485,24 @@ index 673d8ee..f1914be 100644
 +      entries.push_back(makeEntry(
 +          SettingsSection::Dock, "feedback", tr("settings.schema.dock.hover-sound.label"),
 +          tr("settings.schema.dock.hover-sound.description"), path("hover_sound"), ToggleSetting{dock.hoverSound},
-+          "tick audio mute"
++          "tap tick audio mute"
 +      ));
++      {
++        auto entry = makeEntry(
++            SettingsSection::Dock, "feedback", tr("settings.schema.dock.hover-sound-type.label"),
++            tr("settings.schema.dock.hover-sound-type.description"), path("hover_sound_type"),
++            enumSelect(kDockHoverSounds, dock.hoverSoundType), "hover tap tick soft wood deep audio"
++        );
++        entry.visibleWhen = [currentDock](const Config& current) {
++          return current.audio.enableSounds && currentDock(current).hoverSound;
++        };
++        entries.push_back(std::move(entry));
++      }
 +      {
 +        auto entry = makeEntry(
 +            SettingsSection::Dock, "feedback", tr("settings.schema.dock.hover-sound-volume.label"),
 +            tr("settings.schema.dock.hover-sound-volume.description"), path("hover_sound_volume"),
-+            sliderFor(dock.hoverSoundVolume, noctalia::config::schema::kUnitRange, false), "tick audio loudness"
++            sliderFor(dock.hoverSoundVolume, noctalia::config::schema::kUnitRange, false), "tap tick audio loudness"
 +        );
 +        entry.visibleWhen = [currentDock](const Config& current) {
 +          return current.audio.enableSounds && currentDock(current).hoverSound;
@@ -2514,10 +2585,10 @@ index 8e7d457..009845f 100644
    bool dirHasIcon(std::size_t searchDir, const std::string& name, std::string_view extension) const;
  
 diff --git a/tests/config_schema_roundtrip_test.cpp b/tests/config_schema_roundtrip_test.cpp
-index 54b0bd9..4730f8d 100644
+index 54b0bd9..2a77fdf 100644
 --- a/tests/config_schema_roundtrip_test.cpp
 +++ b/tests/config_schema_roundtrip_test.cpp
-@@ -414,6 +414,12 @@ location = "https://example.invalid/bad"
+@@ -414,6 +414,13 @@ location = "https://example.invalid/bad"
      c.dock.iconSize = 40;
      c.dock.iconShadow = true;
      c.dock.iconSaturation = 0.82F;
@@ -2526,11 +2597,12 @@ index 54b0bd9..4730f8d 100644
 +    c.dock.iconGlass = 0.6F;
 +    c.dock.clickEffect = false;
 +    c.dock.hoverSound = false;
++    c.dock.hoverSoundType = DockHoverSound::Wood;
 +    c.dock.hoverSoundVolume = 0.3F;
      c.dock.border = colorSpecFromRole(ColorRole::Primary);
      c.dock.borderWidth = 1.5F;
      c.dock.radius = 20;
-@@ -423,6 +429,7 @@ location = "https://example.invalid/bad"
+@@ -423,6 +430,7 @@ location = "https://example.invalid/bad"
      c.dock.radiusBottomRight = 16;
      c.dock.launcherPosition = DockLauncherPosition::Start;
      c.dock.pinned = {"firefox.desktop"};
@@ -2538,7 +2610,7 @@ index 54b0bd9..4730f8d 100644
      c.dock.autoHideRevealDelayMs = 400;
      c.dock.monitorOverrides = {DockMonitorOverride{
          .tableName = "laptop",
-@@ -432,8 +439,13 @@ location = "https://example.invalid/bad"
+@@ -432,8 +440,14 @@ location = "https://example.invalid/bad"
          .iconSize = 36,
          .iconShadow = false,
          .iconSaturation = 0.25F,
@@ -2548,6 +2620,7 @@ index 54b0bd9..4730f8d 100644
          .autoHideRevealDelayMs = 0,
 +        .clickEffect = true,
 +        .hoverSound = true,
++        .hoverSoundType = DockHoverSound::Deep,
 +        .hoverSoundVolume = 0.7F,
          .launcherPosition = DockLauncherPosition::End,
          .pinned = std::vector<std::string>{"org.gnome.Nautilus.desktop"},

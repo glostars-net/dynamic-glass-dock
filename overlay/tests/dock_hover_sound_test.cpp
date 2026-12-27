@@ -1,9 +1,15 @@
+#include "config/config_types.h"
 #include "pipewire/tick_mixer.h"
+#include "pipewire/tick_stream.h"
 #include "shell/dock/hover_sound_gate.h"
 #include "tests/test_check.h"
 
 #include <array>
 #include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <format>
+#include <sndfile.h>
 #include <vector>
 
 using shell::dock::HoverSoundGate;
@@ -85,10 +91,30 @@ namespace {
     TEST_CHECK(block[0] < 0.31F);
   }
 
+  // Every sound that can be chosen has its takes, in the format the player needs, and none starts or ends with a click.
+  void testSoundFiles(const std::filesystem::path& assets) {
+    for (const auto& option : kDockHoverSounds) {
+      for (int take = 1; take <= 3; ++take) {
+        const auto path = assets / "sounds" / std::format("dock-hover-{}-{}.wav", option.key, take);
+        SF_INFO info{};
+        SNDFILE* file = sf_open(path.c_str(), SFM_READ, &info);
+        TEST_CHECK(file != nullptr);
+        std::vector<float> samples(static_cast<std::size_t>(info.frames));
+        TEST_CHECK(sf_readf_float(file, samples.data(), info.frames) == info.frames);
+        sf_close(file);
+        TEST_CHECK(info.channels == 1 && info.samplerate == static_cast<int>(TickStream::kSampleRate));
+        TEST_CHECK(!samples.empty() && samples.size() <= TickStream::kSampleRate / 10);
+        TEST_CHECK(std::abs(samples.front()) < 0.001F && std::abs(samples.back()) < 0.001F);
+      }
+    }
+  }
+
 } // namespace
 
-int main() {
+int main(int argc, char* argv[]) {
+  TEST_CHECK(argc == 2);
   testGate();
   testSweep();
   testMixer();
+  testSoundFiles(argv[1]);
 }
