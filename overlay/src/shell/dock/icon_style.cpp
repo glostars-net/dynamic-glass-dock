@@ -32,6 +32,7 @@ namespace shell::dock {
     constexpr float kFreeformExtent = 0.74F;
     constexpr float kOpaqueEnough = 0.5F;
 
+    float square(float v) { return v * v; }
     float saturate(float v) { return std::clamp(v, 0.0F, 1.0F); }
     float smoothstep(float lo, float hi, float v) {
       const float t = saturate((v - lo) / (hi - lo));
@@ -85,70 +86,115 @@ namespace shell::dock {
       return {.inside = (1.0F - f) / length, .nx = gu / length, .ny = gv / length};
     }
 
-    class Source {
-    public:
-      explicit Source(const LoadedImageFile& image) : m_image(image) {}
+    // Weights that average a source axis over a box around each output pixel, with bilinear taps. The box is the same
+    // in both directions, so rows and columns can be resampled one after the other.
+    struct Resampler {
+      int span = 0; // weights per output pixel
+      std::vector<int> first;
+      std::vector<float> weights;
 
-      Rgba pixel(int x, int y) const {
-        x = std::clamp(x, 0, m_image.width - 1);
-        y = std::clamp(y, 0, m_image.height - 1);
-        const std::uint8_t* p = m_image.rgba.data() + at(x, y, m_image.width) * 4U;
-        return {
-            .color = {static_cast<float>(p[0]) / 255.0F, static_cast<float>(p[1]) / 255.0F,
-                      static_cast<float>(p[2]) / 255.0F},
-            .a = static_cast<float>(p[3]) / 255.0F,
-        };
-      }
-
-      // Average over a footprint-sized box centered on (x, y), weighted by alpha. Outside the image is transparent.
-      Rgba area(float x, float y, float footprint) const {
+      Resampler(const std::vector<float>& coordinates, float center, float reach, float footprint, int length) {
         const int taps = std::clamp(static_cast<int>(std::ceil(footprint)), 1, 8) + 1;
-        Rgb color;
-        float alpha = 0.0F;
-        for (int j = 0; j < taps; ++j) {
-          for (int i = 0; i < taps; ++i) {
-            const float ox = ((static_cast<float>(i) + 0.5F) / static_cast<float>(taps) - 0.5F) * footprint;
-            const float oy = ((static_cast<float>(j) + 0.5F) / static_cast<float>(taps) - 0.5F) * footprint;
-            const Rgba s = bilinear(x + ox, y + oy);
-            color = color + s.color * s.a;
-            alpha += s.a;
+        span = static_cast<int>(std::ceil(footprint)) + 3;
+        first.reserve(coordinates.size());
+        weights.assign(coordinates.size() * static_cast<std::size_t>(span), 0.0F);
+        for (std::size_t i = 0; i < coordinates.size(); ++i) {
+          const float middle = center + coordinates[i] * reach;
+          const int start = static_cast<int>(std::floor(middle - footprint * 0.5F - 0.5F));
+          first.push_back(start);
+          for (int tap = 0; tap < taps; ++tap) {
+            const float p = middle + ((static_cast<float>(tap) + 0.5F) / static_cast<float>(taps) - 0.5F) * footprint;
+            if (p < 0.0F || p > static_cast<float>(length)) {
+              continue; // outside the image is transparent
+            }
+            const float below = std::floor(p - 0.5F);
+            const float fraction = p - 0.5F - below;
+            const int slot = std::clamp(static_cast<int>(below) - start, 0, span - 2);
+            float* w = weights.data() + i * static_cast<std::size_t>(span) + slot;
+            w[0] += (1.0F - fraction) / static_cast<float>(taps);
+            w[1] += fraction / static_cast<float>(taps);
           }
         }
-        if (alpha <= 1e-5F) {
-          return {};
-        }
-        return {.color = color * (1.0F / alpha), .a = alpha / static_cast<float>(taps * taps)};
       }
 
-    private:
-      Rgba bilinear(float x, float y) const {
-        if (x < 0.0F || y < 0.0F || x > static_cast<float>(m_image.width) || y > static_cast<float>(m_image.height)) {
-          return {};
-        }
-        const float px = x - 0.5F;
-        const float py = y - 0.5F;
-        const int ix = static_cast<int>(std::floor(px));
-        const int iy = static_cast<int>(std::floor(py));
-        const float fx = px - static_cast<float>(ix);
-        const float fy = py - static_cast<float>(iy);
-        Rgb color;
-        float alpha = 0.0F;
-        for (int j = 0; j < 2; ++j) {
-          for (int i = 0; i < 2; ++i) {
-            const float weight = (i == 0 ? 1.0F - fx : fx) * (j == 0 ? 1.0F - fy : fy);
-            const Rgba s = pixel(ix + i, iy + j);
-            color = color + s.color * (s.a * weight);
-            alpha += s.a * weight;
-          }
-        }
-        if (alpha <= 1e-5F) {
-          return {};
-        }
-        return {.color = color * (1.0F / alpha), .a = alpha};
+      [[nodiscard]] const float* at(int output) const {
+        return weights.data() + static_cast<std::ptrdiff_t>(output) * span;
       }
-
-      const LoadedImageFile& m_image;
     };
+
+    struct Premultiplied {
+      float r = 0.0F;
+      float g = 0.0F;
+      float b = 0.0F;
+      float a = 0.0F;
+
+      void add(const Premultiplied& o, float k) {
+        r += o.r * k;
+        g += o.g * k;
+        b += o.b * k;
+        a += o.a * k;
+      }
+    };
+
+    // Resamples the image to one straight-alpha pixel per output pixel, averaging colors by their alpha.
+    template <typename Store>
+    void resample(const LoadedImageFile& image, const Resampler& columns, const Resampler& rows, Store&& store) {
+      const int width = static_cast<int>(columns.first.size());
+      const int height = static_cast<int>(rows.first.size());
+      // Each source row in use is scaled once and kept for as long as the output rows need it.
+      const auto span = static_cast<std::size_t>(rows.span);
+      std::vector<Premultiplied> scaled(span * static_cast<std::size_t>(width));
+      std::vector<int> held(span, -1);
+      const auto scaledRow = [&](int y) {
+        const auto slot = static_cast<std::size_t>(y) % span;
+        Premultiplied* const line = scaled.data() + slot * static_cast<std::size_t>(width);
+        if (held[slot] == y) {
+          return line;
+        }
+        held[slot] = y;
+        const std::uint8_t* const pixels = image.rgba.data() + at(0, y, image.width) * 4U;
+        for (int x = 0; x < width; ++x) {
+          Premultiplied sum;
+          const float* const weights = columns.at(x);
+          for (int k = 0; k < columns.span; ++k) {
+            const std::uint8_t* const p = pixels
+                + static_cast<std::ptrdiff_t>(
+                      std::clamp(columns.first[static_cast<std::size_t>(x)] + k, 0, image.width - 1)
+                  ) * 4;
+            const float a = weights[k] * static_cast<float>(p[3]);
+            sum.r += static_cast<float>(p[0]) * a;
+            sum.g += static_cast<float>(p[1]) * a;
+            sum.b += static_cast<float>(p[2]) * a;
+            sum.a += a;
+          }
+          line[x] = sum;
+        }
+        return line;
+      };
+
+      std::vector<Premultiplied> line(static_cast<std::size_t>(width));
+      for (int y = 0; y < height; ++y) {
+        std::ranges::fill(line, Premultiplied{});
+        const float* const weights = rows.at(y);
+        for (int k = 0; k < rows.span; ++k) {
+          if (weights[k] == 0.0F) {
+            continue;
+          }
+          const Premultiplied* const from =
+              scaledRow(std::clamp(rows.first[static_cast<std::size_t>(y)] + k, 0, image.height - 1));
+          for (int x = 0; x < width; ++x) {
+            line[static_cast<std::size_t>(x)].add(from[x], weights[k]);
+          }
+        }
+        for (int x = 0; x < width; ++x) {
+          const Premultiplied& sum = line[static_cast<std::size_t>(x)];
+          if (sum.a > 1e-3F) {
+            const float scale = 1.0F / (sum.a * 255.0F);
+            store(at(x, y, width), Rgba{.color = {sum.r * scale, sum.g * scale, sum.b * scale}, .a = sum.a / 255.0F});
+          }
+        }
+      }
+    }
 
     struct Bounds {
       float x = 0.0F;
@@ -469,7 +515,6 @@ namespace shell::dock {
     }
 
     Layers separate(const LoadedImageFile& image, const Bounds& bounds, const Grid& grid) {
-      const Source source(image);
       const auto sampled = [&](float extent) {
         Layers layers{
             .symbol = std::vector<Rgb>(grid.edges.size()),
@@ -479,10 +524,12 @@ namespace shell::dock {
         const float reach = std::max(bounds.width, bounds.height) * 0.5F / extent;
         const float cx = bounds.x + bounds.width * 0.5F;
         const float cy = bounds.y + bounds.height * 0.5F;
-        grid.each([&](std::size_t i, float u, float v) {
-          const Rgba s = source.area(cx + u * reach, cy + v * reach, reach / grid.tileHalf);
-          layers.symbol[i] = s.color;
-          layers.coverage[i] = s.a;
+        const float footprint = reach / grid.tileHalf;
+        const Resampler columns(grid.coordinates, cx, reach, footprint, image.width);
+        const Resampler rows(grid.coordinates, cy, reach, footprint, image.height);
+        resample(image, columns, rows, [&layers](std::size_t i, const Rgba& pixel) {
+          layers.symbol[i] = pixel.color;
+          layers.coverage[i] = pixel.a;
         });
         return layers;
       };
@@ -546,28 +593,47 @@ namespace shell::dock {
         kernel[static_cast<std::size_t>(i)] = std::exp(-static_cast<float>(i * i) / (2.0F * sigma * sigma));
         sum += kernel[static_cast<std::size_t>(i)] * (i == 0 ? 1.0F : 2.0F);
       }
-      const auto pass = [&](const std::vector<float>& from, bool horizontal) {
-        std::vector<float> to(from.size(), 0.0F);
-        for (int y = 0; y < size; ++y) {
-          for (int x = 0; x < size; ++x) {
-            float value = 0.0F;
-            for (int d = -radius; d <= radius; ++d) {
-              const int sx = std::clamp(horizontal ? x + d : x, 0, size - 1);
-              const int sy = std::clamp(horizontal ? y : y + d, 0, size - 1);
-              value += from[at(sx, sy, size)] * kernel[static_cast<std::size_t>(std::abs(d))];
-            }
-            to[at(x, y, size)] = value / sum;
+      for (float& weight : kernel) {
+        weight /= sum;
+      }
+      const auto width = static_cast<std::size_t>(size);
+      std::vector<float> rows(input.size());
+      for (int y = 0; y < size; ++y) {
+        const float* const from = input.data() + at(0, y, size);
+        float* const to = rows.data() + at(0, y, size);
+        for (int x = 0; x < size; ++x) {
+          float value = from[x] * kernel[0];
+          for (int d = 1; d <= radius; ++d) {
+            value += (from[std::max(x - d, 0)] + from[std::min(x + d, size - 1)]) * kernel[static_cast<std::size_t>(d)];
+          }
+          to[x] = value;
+        }
+      }
+      // Whole rows at a time, in memory order.
+      std::vector<float> result(input.size());
+      for (int y = 0; y < size; ++y) {
+        float* const to = result.data() + at(0, y, size);
+        const float* const middle = rows.data() + at(0, y, size);
+        for (std::size_t x = 0; x < width; ++x) {
+          to[x] = middle[x] * kernel[0];
+        }
+        for (int d = 1; d <= radius; ++d) {
+          const float* const above = rows.data() + at(0, std::max(y - d, 0), size);
+          const float* const below = rows.data() + at(0, std::min(y + d, size - 1), size);
+          const float weight = kernel[static_cast<std::size_t>(d)];
+          for (std::size_t x = 0; x < width; ++x) {
+            to[x] += (above[x] + below[x]) * weight;
           }
         }
-        return to;
-      };
-      return pass(pass(input, true), false);
+      }
+      return result;
     }
 
     // Dark tint, tint, light tint: keeps a one-color icon readable for any tint.
     Rgb duotone(const Rgb& tint, float tone) {
       const Rgb middle = withLuma(tint, std::clamp(luma(tint), 0.42F, 0.62F));
-      return tone < 0.5F ? mix(middle * 0.16F, middle, tone * 2.0F) : mix(middle, mix(middle, kWhite, 0.86F), tone * 2.0F - 1.0F);
+      return tone < 0.5F ? mix(middle * 0.16F, middle, tone * 2.0F)
+                         : mix(middle, mix(middle, kWhite, 0.86F), tone * 2.0F - 1.0F);
     }
 
     struct Tile {
@@ -659,18 +725,24 @@ namespace shell::dock {
           }
           return {
               .color = gray(
-                  m_symbolLighter ? std::lerp(std::lerp(std::min(m_grayTile + 0.20F, 0.80F), 0.16F, depth), 0.975F, tone)
-                                  : std::lerp(0.09F, m_grayTile - 0.22F, detail * position)
+                  m_symbolLighter
+                      ? std::lerp(std::lerp(std::min(m_grayTile + 0.20F, 0.80F), 0.16F, depth), 0.975F, tone)
+                      : std::lerp(0.09F, m_grayTile - 0.22F, detail * position)
               ),
               .a = coverage,
           };
         case DockIconStyle::Clear: {
-          const float strength = m_layers.picture ? position * 0.85F : std::lerp(std::lerp(0.42F, 0.12F, depth), 0.96F, tone);
+          const float strength =
+              m_layers.picture ? position * 0.85F : std::lerp(std::lerp(0.42F, 0.12F, depth), 0.96F, tone);
           return {.color = m_lightTheme ? gray(0.10F) : kWhite, .a = coverage * strength};
         }
         case DockIconStyle::Tinted:
           return {
-              .color = duotone(m_tint, m_layers.picture ? std::lerp(0.12F, 0.92F, position) : std::lerp(std::lerp(0.52F, 0.40F, depth), 0.95F, tone)),
+              .color = duotone(
+                  m_tint,
+                  m_layers.picture ? std::lerp(0.12F, 0.92F, position)
+                                   : std::lerp(std::lerp(0.52F, 0.40F, depth), 0.95F, tone)
+              ),
               .a = coverage,
           };
         default:
@@ -753,6 +825,10 @@ namespace shell::dock {
         const float u = grid.coordinates[static_cast<std::size_t>(x)];
         const float v = grid.coordinates[static_cast<std::size_t>(y)];
         const Edge& edge = grid.edges[i];
+        const float mask = saturate(edge.inside * grid.tileHalf + 0.5F);
+        if (mask <= 0.0F) {
+          continue; // outside the tile
+        }
         const Tile tile = painter.tile(u, v);
         Rgba out{.color = tile.color, .a = tile.alpha};
 
@@ -776,13 +852,16 @@ namespace shell::dock {
         blend(out, kWhite, dome * 0.17F * glass);
         blend(out, kBlack, smoothstep(0.35F, 1.05F, v) * 0.10F * glass);
         const float lit = -(edge.nx * 0.42F + edge.ny * 0.91F);
-        const float bevel = std::exp(-std::pow(std::max(edge.inside, 0.0F) / 0.085F, 2.0F));
-        blend(out, lit > 0.0F ? kWhite : kBlack, bevel * std::abs(lit) * (lit > 0.0F ? 0.20F : 0.13F) * glass);
-        const float rim = std::exp(-std::pow((edge.inside - 0.016F) / 0.018F, 2.0F));
-        const float rimLight = lit > 0.0F ? std::pow(lit, 1.3F) * 0.70F : std::pow(-lit, 1.6F) * 0.38F;
-        blend(out, kWhite, rim * (0.10F + rimLight) * glass);
+        if (edge.inside < 0.25F) { // both fade to nothing further in
+          const float bevel = std::exp(-square(std::max(edge.inside, 0.0F) / 0.085F));
+          blend(out, lit > 0.0F ? kWhite : kBlack, bevel * std::abs(lit) * (lit > 0.0F ? 0.20F : 0.13F) * glass);
+        }
+        if (edge.inside < 0.08F) {
+          const float rim = std::exp(-square((edge.inside - 0.016F) / 0.018F));
+          const float rimLight = lit > 0.0F ? std::pow(lit, 1.3F) * 0.70F : std::pow(-lit, 1.6F) * 0.38F;
+          blend(out, kWhite, rim * (0.10F + rimLight) * glass);
+        }
 
-        const float mask = saturate(edge.inside * grid.tileHalf + 0.5F);
         result.rgba[i * 4U] = toByte(out.color.r);
         result.rgba[i * 4U + 1U] = toByte(out.color.g);
         result.rgba[i * 4U + 2U] = toByte(out.color.b);

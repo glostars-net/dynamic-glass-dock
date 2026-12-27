@@ -1,8 +1,38 @@
 diff --git a/assets/translations/en.json b/assets/translations/en.json
-index d904c4f..3a3a0ce 100644
+index d904c4f..f0d7db7 100644
 --- a/assets/translations/en.json
 +++ b/assets/translations/en.json
-@@ -1481,6 +1481,7 @@
+@@ -790,9 +790,12 @@
+   },
+   "dock": {
+     "actions": {
++      "change-icon": "Change Icon…",
+       "close": "Close",
+-      "close-all": "Close All"
++      "close-all": "Close All",
++      "reset-icon": "Use Original Icon"
+     },
++    "choose-icon-title": "Choose an Icon for {app}",
+     "launcher": "Launcher"
+   },
+   "internal-apps": {
+@@ -1451,6 +1454,7 @@
+     "navigation": {
+       "groups": {
+         "accessibility": "Accessibility",
++        "app-icons": "App Icons",
+         "audio": "Audio",
+         "authentication": "Authentication",
+         "automation": "Automation",
+@@ -1472,6 +1476,7 @@
+         "directories": "Directories",
+         "display": "Display",
+         "effects": "Effects",
++        "feedback": "Feedback",
+         "filtering": "Filtering",
+         "focus-styling": "Focus Styling",
+         "formats": "Formats",
+@@ -1481,6 +1486,7 @@
          "history": "History",
          "home": "Home",
          "hot-corners": "Hot Corners",
@@ -10,7 +40,7 @@ index d904c4f..3a3a0ce 100644
          "idle": "Idle",
          "interface": "Interface",
          "keybinds": "Keybinds",
-@@ -1615,6 +1616,16 @@
+@@ -1615,6 +1621,16 @@
            "none": "None"
          }
        },
@@ -27,10 +57,33 @@ index d904c4f..3a3a0ce 100644
        "dock-launcher-position": {
          "end": "End",
          "none": "None",
-@@ -2401,6 +2412,10 @@
+@@ -2366,6 +2382,10 @@
+           "description": "Inside outline width for the dock",
+           "label": "Border Width"
+         },
++        "click-effect": {
++          "description": "Press icons in and light them up when you click them",
++          "label": "Click Effect"
++        },
+         "compositor-blur": {
+           "description": "Allow the compositor to blur behind the dock when the background effect protocol is available",
+           "label": "Compositor Blur"
+@@ -2401,6 +2421,22 @@
          "ends-margin": {
            "description": "Inset from each end of the dock along its main axis"
          },
++        "hover-sound": {
++          "description": "Play a very soft tick as the pointer moves onto an icon; Shell Sounds must be on",
++          "label": "Hover Sound"
++        },
++        "hover-sound-volume": {
++          "description": "Volume of the hover sound, on top of the shell's sound volume",
++          "label": "Hover Sound Volume"
++        },
++        "app-icon": {
++          "description": "Image file or icon name for this app in the dock; leave empty for the app's own icon",
++          "placeholder": "App's own icon"
++        },
 +        "icon-glass": {
 +          "description": "Strength of the glass highlights and shadows on styled icons",
 +          "label": "Glass Effect"
@@ -38,7 +91,7 @@ index d904c4f..3a3a0ce 100644
          "icon-saturation": {
            "description": "Color saturation of application icons; 0 is grayscale",
            "label": "Icon Saturation"
-@@ -2413,6 +2428,14 @@
+@@ -2413,6 +2449,14 @@
            "description": "Size of dock icons in pixels",
            "label": "Icon Size"
          },
@@ -53,11 +106,81 @@ index d904c4f..3a3a0ce 100644
          "inactive-icon-opacity": {
            "description": "Opacity of unfocused dock icons",
            "label": "Inactive Icon Opacity"
+diff --git a/docs/user/dock/index.mdx b/docs/user/dock/index.mdx
+index 4c8e469..6c792e7 100644
+--- a/docs/user/dock/index.mdx
++++ b/docs/user/dock/index.mdx
+@@ -53,6 +53,9 @@ active_scale        = 1.0
+ inactive_scale      = 0.85
+ magnification       = true
+ magnification_scale = 1.45
++click_effect        = true
++hover_sound         = true
++hover_sound_volume  = 0.5
+ active_opacity      = 1.0
+ inactive_opacity    = 0.85
+ icon_saturation     = 1.0
+@@ -109,6 +112,9 @@ pinned = ["firefox", "code", "kitty"]
+ | `inactive_opacity`                                                                 | number | `0.85`            | Opacity for other apps.                                                                                                                               |
+ | `magnification`                                                                    | bool   | `true`            | Magnify icons near the pointer. See [Magnification](#magnification).                                                                                  |
+ | `magnification_scale`                                                              | number | `1.45`            | Maximum scale at the pointer, 1.0 to 2.0. `1.0` turns magnification off.                                                                              |
++| `click_effect`                                                                     | bool   | `true`            | Press icons in and light them up on click. Without animations, icons only darken while pressed.                                                       |
++| `hover_sound`                                                                      | bool   | `true`            | Soft tick when the pointer moves onto an icon. Needs `[audio].enable_sounds`.                                                                         |
++| `hover_sound_volume`                                                               | number | `0.5`             | Volume of the hover sound, `0` to `1`, on top of `[audio].sound_volume`.                                                                              |
+ | `show_instance_count`                                                              | bool   | `true`            | Badge with the window count when an app has 2+ windows.                                                                                               |
+ | `show_dots`                                                                        | bool   | `false`           | Running-window dots below icons.                                                                                                                      |
+ 
+diff --git a/example.toml b/example.toml
+index d810f3c..3b9cf91 100644
+--- a/example.toml
++++ b/example.toml
+@@ -489,6 +489,9 @@ active_scale        = 1.0
+ inactive_scale      = 0.85
+ magnification       = true
+ magnification_scale = 1.45
++click_effect        = true          # press icons in and light them up on click
++hover_sound         = true          # soft tick when the pointer moves onto an icon
++hover_sound_volume  = 0.5           # on top of audio.sound_volume
+ active_opacity      = 1.0
+ inactive_opacity    = 0.85
+ icon_saturation     = 1.0        # 0 = grayscale, 1 = original app icon colors
+diff --git a/lib/render/codecs/thumbnail_service.cpp b/lib/render/codecs/thumbnail_service.cpp
+index 4a4d38c..308ed4f 100644
+--- a/lib/render/codecs/thumbnail_service.cpp
++++ b/lib/render/codecs/thumbnail_service.cpp
+@@ -509,6 +509,19 @@ void ThumbnailService::workerLoop() {
+     DecodedJob result;
+     result.key = key;
+ 
++    // Vector images are quick to draw at this size, and the cache below would lose their transparency.
++    if (path.ends_with(".svg") || path.ends_with(".SVG")) {
++      if (auto drawn = codecs::loadImageFile(path, key.targetPx)) {
++        result.rgba = std::move(drawn->rgba);
++        result.width = drawn->width;
++        result.height = drawn->height;
++      } else {
++        result.failed = true;
++      }
++      pushResult(std::move(result));
++      continue;
++    }
++
+     if (const auto cachePath = cachePathForSource(path, key.targetPx); cachePath.has_value()) {
+       auto cachedBytes = FileUtils::readBinaryFile(cachePath->string());
+       if (!cachedBytes.empty()) {
 diff --git a/meson.build b/meson.build
-index b8653f1..976f49a 100644
+index b8653f1..89aae4e 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -593,6 +593,7 @@ _noctalia_sources = files(
+@@ -558,6 +558,7 @@ _noctalia_sources = files(
+   'src/pipewire/privacy_filter.cpp',
+   'src/pipewire/pipewire_spectrum.cpp',
+   'src/pipewire/sound_player.cpp',
++  'src/pipewire/tick_stream.cpp',
+   'src/scripting/luau_host.cpp',
+   'src/scripting/plugin_catalog.cpp',
+   'src/scripting/plugin_file_cache.cpp',
+@@ -593,6 +594,7 @@ _noctalia_sources = files(
    'src/shell/dock/dock_instance.cpp',
    'src/shell/dock/dock_items.cpp',
    'src/shell/dock/icon_shadow.cpp',
@@ -65,17 +188,61 @@ index b8653f1..976f49a 100644
    'src/shell/dock/dock_model.cpp',
    'src/shell/dock/pinned_apps.cpp',
    'src/shell/desktop/desktop_widget.cpp',
-@@ -1283,6 +1284,8 @@ if build_tests
+@@ -677,11 +679,13 @@ _noctalia_sources = files(
+   'src/shell/render/countdown_ring_node.cpp',
+   'src/shell/render/fancy_audio_visualizer_node.cpp',
+   'src/shell/render/graph_node.cpp',
++  'src/shell/render/icon_press_node.cpp',
+   'src/shell/render/lockscreen_transition_node.cpp',
+   'src/shell/render/programs/audio_spectrum_program.cpp',
+   'src/shell/render/programs/countdown_ring_program.cpp',
+   'src/shell/render/programs/fancy_audio_visualizer_program.cpp',
+   'src/shell/render/programs/graph_program.cpp',
++  'src/shell/render/programs/icon_press_program.cpp',
+   'src/shell/render/programs/lockscreen_transition_program.cpp',
+   'src/shell/render/programs/screen_corner_program.cpp',
+   'src/shell/render/programs/wallpaper_mask_program.cpp',
+@@ -1281,8 +1285,12 @@ if build_tests
+     'desktop_entry_watch',
+     'desktop_widget_output',
      'disk_mounts',
++    'dock_click_motion',
      'dock_edge_overlap',
++    'dock_hover_sound',
      'dock_icon_shadow',
 +    'dock_icon_style',
 +    'dock_motion',
      'dock_pinned_apps',
      'enterprise_credentials',
      'event_link',
+diff --git a/src/app/application_ui.cpp b/src/app/application_ui.cpp
+index ee67074..abfc72e 100644
+--- a/src/app/application_ui.cpp
++++ b/src/app/application_ui.cpp
+@@ -1041,6 +1041,13 @@ void Application::initBarDockAndLayout() {
+       [this] { return m_settingsWindow.fallbackPopupParentContext(); }
+   );
+ 
++  m_layerPopupHosts.registerHost(
++      [this](wl_surface* surface) { return m_dock.popupParentContextForSurface(surface); },
++      [this](wl_surface* surface) { m_dock.beginAttachedPopup(surface); },
++      [this](wl_surface* surface) { m_dock.endAttachedPopup(surface); }
++  );
++  m_layerPopupHosts.setRequestedContextResolver([this] { return m_dock.requestedPopupParentContext(); });
++
+   const auto dialogSettings = dialogPopupSettings(m_configService);
+   m_colorPickerDialogPopup.initialize(m_wayland, dialogSettings, m_renderContext, m_layerPopupHosts);
+   m_glyphPickerDialogPopup.initialize(m_wayland, dialogSettings, m_renderContext, m_layerPopupHosts);
+@@ -1059,6 +1066,7 @@ void Application::initWidgetControllersAndCallbacks() {
+   auto shouldRefreshControlCenter = [this] { return m_panelManager.isOpenPanel("control-center"); };
+ 
+   m_dock.initialize(m_compositorPlatform, &m_configService, &m_renderContext);
++  m_dock.setSoundPlayer(m_soundPlayer.get());
+   const DesktopWidgetScriptDeps desktopWidgetScriptDeps{
+       .scriptApi = &m_scriptApi,
+       .fileWatcher = &m_fileWatcher,
 diff --git a/src/config/config_types.cpp b/src/config/config_types.cpp
-index b1b7509..88207ef 100644
+index b1b7509..462c61b 100644
 --- a/src/config/config_types.cpp
 +++ b/src/config/config_types.cpp
 @@ -687,6 +687,15 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
@@ -94,8 +261,24 @@ index b1b7509..88207ef 100644
    if (override.colorizeIcons) {
      resolved.colorizeIcons = *override.colorizeIcons;
    }
+@@ -772,6 +781,15 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
+   if (override.magnificationScale) {
+     resolved.magnificationScale = *override.magnificationScale;
+   }
++  if (override.clickEffect) {
++    resolved.clickEffect = *override.clickEffect;
++  }
++  if (override.hoverSound) {
++    resolved.hoverSound = *override.hoverSound;
++  }
++  if (override.hoverSoundVolume) {
++    resolved.hoverSoundVolume = *override.hoverSoundVolume;
++  }
+   if (override.activeOpacity) {
+     resolved.activeOpacity = *override.activeOpacity;
+   }
 diff --git a/src/config/config_types.h b/src/config/config_types.h
-index e34682b..347c497 100644
+index e34682b..88e5816 100644
 --- a/src/config/config_types.h
 +++ b/src/config/config_types.h
 @@ -700,6 +700,29 @@ constexpr EnumOption<DockLauncherPosition> kDockLauncherPositions[] = {
@@ -138,7 +321,23 @@ index e34682b..347c497 100644
    std::optional<bool> colorizeIcons;
    std::optional<std::int32_t> mainAxisPadding;
    std::optional<std::int32_t> crossAxisPadding;
-@@ -788,6 +814,9 @@ struct DockConfig {
+@@ -737,6 +763,9 @@ struct DockMonitorOverride {
+   std::optional<float> inactiveScale;
+   std::optional<bool> magnification;
+   std::optional<float> magnificationScale;
++  std::optional<bool> clickEffect;
++  std::optional<bool> hoverSound;
++  std::optional<float> hoverSoundVolume;
+   std::optional<float> activeOpacity;
+   std::optional<float> inactiveOpacity;
+   std::optional<bool> showDots;
+@@ -785,9 +814,15 @@ struct DockConfig {
+   float inactiveScale = 0.85F;      // non-focused app icon scale
+   bool magnification = true;        // magnify icons near the pointer (macOS-style)
+   float magnificationScale = 1.45F; // max icon scale multiplier at the pointer center
++  bool clickEffect = true;          // icons press in and light up when clicked
++  bool hoverSound = true;           // soft tick as the pointer moves onto an icon
++  float hoverSoundVolume = 0.5F;    // on top of audio.sound_volume
    float activeOpacity = 1.0F;       // focused app icon opacity
    float inactiveOpacity = 0.85F;    // non-focused app icon opacity
    float iconSaturation = 1.0F;      // app icon saturation (0 = grayscale)
@@ -148,8 +347,17 @@ index e34682b..347c497 100644
    bool colorizeIcons = false;
    bool showDots = false;         // show optional running window dots below app icons
    bool showInstanceCount = true; // show a badge with count when app has >1 window
+@@ -796,6 +831,8 @@ struct DockConfig {
+   std::string launcherCustomImage;          // image path; overrides launcherIcon glyph when set
+   bool launcherCustomImageColorize = false; // tint the custom image with the icon color role
+   std::vector<std::string> pinned;          // desktop entry IDs to always show
++  // Icons chosen by the user, by desktop entry ID: an image path or an icon name. Empty means the app's own icon.
++  std::unordered_map<std::string, std::string> appIcons;
+   std::vector<DockMonitorOverride> monitorOverrides;
+   bool operator==(const DockConfig&) const = default;
+ };
 diff --git a/src/config/schema/config_schema_dock.cpp b/src/config/schema/config_schema_dock.cpp
-index 73dfdf4..71d5f2b 100644
+index 73dfdf4..3f551ce 100644
 --- a/src/config/schema/config_schema_dock.cpp
 +++ b/src/config/schema/config_schema_dock.cpp
 @@ -19,6 +19,9 @@ namespace noctalia::config::schema {
@@ -162,7 +370,17 @@ index 73dfdf4..71d5f2b 100644
            optionalBoolField(&DockMonitorOverride::colorizeIcons, "colorize_icons"),
            optionalIntField(&DockMonitorOverride::mainAxisPadding, "main_axis_padding", kDockPaddingRange),
            optionalIntField(&DockMonitorOverride::crossAxisPadding, "cross_axis_padding", kDockPaddingRange),
-@@ -90,6 +93,9 @@ namespace noctalia::config::schema {
+@@ -68,6 +71,9 @@ namespace noctalia::config::schema {
+           optionalFloatField(
+               &DockMonitorOverride::magnificationScale, "magnification_scale", kDockMagnificationScaleRange
+           ),
++          optionalBoolField(&DockMonitorOverride::clickEffect, "click_effect"),
++          optionalBoolField(&DockMonitorOverride::hoverSound, "hover_sound"),
++          optionalFloatField(&DockMonitorOverride::hoverSoundVolume, "hover_sound_volume", kUnitRange),
+           optionalFloatField(&DockMonitorOverride::activeOpacity, "active_opacity", kUnitRange),
+           optionalFloatField(&DockMonitorOverride::inactiveOpacity, "inactive_opacity", kUnitRange),
+           optionalBoolField(&DockMonitorOverride::showDots, "show_dots"),
+@@ -90,6 +96,9 @@ namespace noctalia::config::schema {
          field(&DockConfig::iconSize, "icon_size", kDockIconSizeRange),
          field(&DockConfig::iconShadow, "icon_shadow"),
          field(&DockConfig::iconSaturation, "icon_saturation", kUnitRange),
@@ -172,29 +390,260 @@ index 73dfdf4..71d5f2b 100644
          field(&DockConfig::colorizeIcons, "colorize_icons"),
          field(&DockConfig::mainAxisPadding, "main_axis_padding", kDockPaddingRange),
          field(&DockConfig::crossAxisPadding, "cross_axis_padding", kDockPaddingRange),
+@@ -148,6 +157,9 @@ namespace noctalia::config::schema {
+         field(&DockConfig::inactiveScale, "inactive_scale", kDockInactiveScaleRange),
+         field(&DockConfig::magnification, "magnification"),
+         field(&DockConfig::magnificationScale, "magnification_scale", kDockMagnificationScaleRange),
++        field(&DockConfig::clickEffect, "click_effect"),
++        field(&DockConfig::hoverSound, "hover_sound"),
++        field(&DockConfig::hoverSoundVolume, "hover_sound_volume", kUnitRange),
+         field(&DockConfig::activeOpacity, "active_opacity", kUnitRange),
+         field(&DockConfig::inactiveOpacity, "inactive_opacity", kUnitRange),
+         field(&DockConfig::showDots, "show_dots"),
+@@ -157,6 +169,7 @@ namespace noctalia::config::schema {
+         pathStringField(&DockConfig::launcherCustomImage, "launcher_custom_image"),
+         field(&DockConfig::launcherCustomImageColorize, "launcher_custom_image_colorize"),
+         field(&DockConfig::pinned, "pinned"),
++        field(&DockConfig::appIcons, "app_icons"),
+         namedMap<DockConfig, DockMonitorOverride>(
+             &DockConfig::monitorOverrides, "monitor", dockMonitorOverrideSchema(),
+             [](DockMonitorOverride& out, std::string_view name) {
+diff --git a/src/pipewire/sound_player.cpp b/src/pipewire/sound_player.cpp
+index b6bd776..41de976 100644
+--- a/src/pipewire/sound_player.cpp
++++ b/src/pipewire/sound_player.cpp
+@@ -1,7 +1,9 @@
+ #include "pipewire/sound_player.h"
+ 
++#include "core/files/resource_paths.h"
+ #include "core/log.h"
+ #include "pipewire/pipewire_context.h"
++#include "pipewire/tick_stream.h"
+ #include "system/freedesktop_key_file.h"
+ 
+ #include <algorithm>
+@@ -18,6 +20,7 @@
+ #include <spa/pod/builder.h>
+ #include <spa/utils/result.h>
+ #include <string_view>
++#include <utility>
+ 
+ namespace {
+ 
+@@ -279,6 +282,7 @@ SoundPlayer::~SoundPlayer() {
+     }
+   }
+   m_active.clear();
++  m_hoverTicks.reset();
+   if (m_threadLoop != nullptr) {
+     pw_thread_loop_destroy(m_threadLoop);
+   }
+@@ -336,6 +340,38 @@ void SoundPlayer::play(std::string_view name) {
+   playBuffer(std::string(name), it->second);
+ }
+ 
++void SoundPlayer::loadHoverTicks() {
++  std::vector<std::vector<float>> sounds;
++  for (const std::string_view file :
++       {"sounds/dock-hover-1.wav", "sounds/dock-hover-2.wav", "sounds/dock-hover-3.wav"}) {
++    const fs::path path = paths::assetPath(file);
++    SoundBuffer buffer;
++    if (const auto error = decode(path, buffer)) {
++      kLog.warn("failed to load {}: {}", path.string(), *error);
++    } else if (buffer.channels != 1 || buffer.sampleRate != TickStream::kSampleRate) {
++      kLog.warn("{} must be mono at {} Hz", path.string(), TickStream::kSampleRate);
++    } else {
++      sounds.push_back(std::move(buffer.samples));
++    }
++  }
++  if (!sounds.empty()) {
++    m_hoverTicks = std::make_unique<TickStream>(m_loop, std::move(sounds));
++  }
++}
++
++void SoundPlayer::playHoverTick(float volume, float level) {
++  if (!m_shellSoundsEnabled || m_loop == nullptr) {
++    return;
++  }
++  if (!std::exchange(m_hoverTicksLoaded, true)) {
++    const ThreadLoopLock lock(m_threadLoop);
++    loadHoverTicks();
++  }
++  if (m_hoverTicks != nullptr) {
++    m_hoverTicks->play(std::pow(m_volume * std::clamp(volume, 0.0F, 1.0F), kUiSoundGamma) * level);
++  }
++}
++
+ void SoundPlayer::playPluginSound(std::uint64_t ownerId, const std::string& name) {
+   const auto ownerIt = m_pluginBuffers.find(ownerId);
+   if (ownerIt == m_pluginBuffers.end()) {
+diff --git a/src/pipewire/sound_player.h b/src/pipewire/sound_player.h
+index e18b366..138c59e 100644
+--- a/src/pipewire/sound_player.h
++++ b/src/pipewire/sound_player.h
+@@ -14,6 +14,7 @@
+ 
+ struct pw_stream;
+ struct spa_source;
++class TickStream;
+ 
+ class SoundPlayer {
+ public:
+@@ -32,6 +33,9 @@ public:
+   SoundPlayer& operator=(const SoundPlayer&) = delete;
+ 
+   void play(std::string_view name);
++  // The soft tick for moving onto a dock icon. `volume` is its own slider, on top of the shell's sound volume;
++  // `level` scales the result, both 0 to 1.
++  void playHoverTick(float volume, float level);
+   void setTheme(std::string theme);
+   void setShellSoundsEnabled(bool enabled);
+   void setEventEnabled(std::string_view event, bool enabled);
+@@ -69,6 +73,7 @@ private:
+ 
+   [[nodiscard]] static std::optional<std::string> decode(const std::filesystem::path& path, SoundBuffer& out);
+   void loadThemeSounds();
++  void loadHoverTicks();
+   void playBuffer(const std::string& name, const std::shared_ptr<const SoundBuffer>& buffer);
+ 
+   void processStream(ActiveStream& streamState);
+@@ -89,4 +94,6 @@ private:
+   std::unordered_map<std::uint64_t, std::unordered_map<std::string, std::shared_ptr<const SoundBuffer>>>
+       m_pluginBuffers;
+   std::vector<std::unique_ptr<ActiveStream>> m_active;
++  std::unique_ptr<TickStream> m_hoverTicks;
++  bool m_hoverTicksLoaded = false;
+ };
+diff --git a/src/shell/dialogs/file_entry_tile.cpp b/src/shell/dialogs/file_entry_tile.cpp
+index 9b8bb53..bd80627 100644
+--- a/src/shell/dialogs/file_entry_tile.cpp
++++ b/src/shell/dialogs/file_entry_tile.cpp
+@@ -101,7 +101,9 @@ void FileEntryTile::bind(
+   setSize(width, height);
+   m_background->setSize(width, height);
+ 
+-  m_thumbnailEligible = !entry.isDir && DirectoryScanner::isImagePath(entry.absPath);
++  const auto extension = entry.absPath.extension();
++  m_thumbnailEligible =
++      !entry.isDir && (DirectoryScanner::isImagePath(entry.absPath) || extension == ".svg" || extension == ".SVG");
+   const std::string nextThumbnailPath = m_thumbnailEligible ? entry.absPath.string() : std::string();
+   if (m_thumbnailPath != nextThumbnailPath) {
+     releaseThumbnail();
+diff --git a/src/shell/dialogs/layer_popup_host.cpp b/src/shell/dialogs/layer_popup_host.cpp
+index 4517da9..2c12e45 100644
+--- a/src/shell/dialogs/layer_popup_host.cpp
++++ b/src/shell/dialogs/layer_popup_host.cpp
+@@ -50,6 +50,9 @@ std::optional<LayerPopupParentContext> LayerPopupHostRegistry::fallbackContext()
+ }
+ 
+ std::pair<std::int32_t, std::int32_t> LayerPopupParentContext::centeringOffset(WaylandConnection& wayland) const {
++  if (offset.has_value()) {
++    return *offset;
++  }
+   if (!usedFallback) {
+     return {0, 0};
+   }
+@@ -65,6 +68,12 @@ std::pair<std::int32_t, std::int32_t> LayerPopupParentContext::centeringOffset(W
+ }
+ 
+ std::optional<LayerPopupParentContext> LayerPopupHostRegistry::resolveForInput(WaylandConnection& wayland) const {
++  if (m_requestedContext) {
++    if (auto context = m_requestedContext(); context.has_value()) {
++      return context;
++    }
++  }
++
+   const auto trySurface = [this](wl_surface* surface) { return contextForSurface(surface); };
+ 
+   if (wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard) {
+diff --git a/src/shell/dialogs/layer_popup_host.h b/src/shell/dialogs/layer_popup_host.h
+index 2e44c48..bb4693a 100644
+--- a/src/shell/dialogs/layer_popup_host.h
++++ b/src/shell/dialogs/layer_popup_host.h
+@@ -22,6 +22,8 @@ struct LayerPopupParentContext {
+   std::uint32_t width = 0;
+   std::uint32_t height = 0;
+   bool usedFallback = false;
++  // Offset from the parent's center to the wanted dialog center, for hosts that know where they sit on the output.
++  std::optional<std::pair<std::int32_t, std::int32_t>> offset;
+ 
+   std::pair<std::int32_t, std::int32_t> centeringOffset(WaylandConnection& wayland) const;
+ };
+@@ -37,6 +39,10 @@ public:
+       FallbackResolver fallbackResolver = {}
+   );
+ 
++  // Asked first by resolveForInput, for a host that opens a dialog when no surface of its own holds the input (a
++  // context menu that just closed, say). Returns nullopt when that host isn't opening anything.
++  void setRequestedContextResolver(FallbackResolver resolver) { m_requestedContext = std::move(resolver); }
++
+   std::optional<LayerPopupParentContext> contextForSurface(wl_surface* surface) const;
+   std::optional<LayerPopupParentContext> fallbackContext() const;
+   std::optional<LayerPopupParentContext> resolveForInput(WaylandConnection& wayland) const;
+@@ -53,4 +59,5 @@ private:
+   };
+ 
+   std::vector<Host> m_hosts;
++  FallbackResolver m_requestedContext;
+ };
 diff --git a/src/shell/dock/dock.cpp b/src/shell/dock/dock.cpp
-index c9ee151..c1f3220 100644
+index c9ee151..f41887c 100644
 --- a/src/shell/dock/dock.cpp
 +++ b/src/shell/dock/dock.cpp
-@@ -13,6 +13,7 @@
+@@ -5,23 +5,32 @@
+ #include "config/config_service.h"
+ #include "core/deferred_call.h"
+ #include "core/log.h"
++#include "i18n/i18n.h"
+ #include "ipc/ipc_service.h"
++#include "pipewire/sound_player.h"
++#include "render/scene/input_area.h"
+ #include "render/scene/node.h"
+ #include "shell/app_icon_colorization_settings.h"
++#include "shell/dialogs/file_dialog.h"
+ #include "shell/dock/dock_context_menu.h"
+ #include "shell/dock/dock_geometry.h"
  #include "shell/dock/dock_instance.h"
  #include "shell/dock/dock_items.h"
  #include "shell/dock/dock_model.h"
 +#include "shell/dock/dock_motion.h"
  #include "shell/dock/pinned_apps.h"
  #include "shell/panel/panel_manager.h"
++#include "shell/settings/path_browse.h"
  #include "shell/smart_auto_hide.h"
-@@ -222,6 +223,17 @@ namespace {
+ #include "shell/tooltip/tooltip_manager.h"
++#include "shell/wayland/layer_shell.h"
+ #include "shell/wayland/layer_surface.h"
+ #include "shell/wayland/wayland_toplevels.h"
+ #include "system/desktop_entry.h"
+ #include "system/desktop_entry_launch.h"
++#include "system/directory_scanner.h"
+ #include "ui/style.h"
++#include "util/file_utils.h"
+ #include "wayland/surface.h"
+ 
+ #include <algorithm>
+@@ -222,6 +231,27 @@ namespace {
             });
    }
  
-+  bool differsOnlyInPinned(DockConfig next, const DockConfig& previous) {
++  // Items, or how they respond to the pointer: nothing that shapes the surface.
++  bool differsOnlyInItems(DockConfig next, const DockConfig& previous) {
 +    if (next.monitorOverrides.size() != previous.monitorOverrides.size()) {
 +      return false;
 +    }
 +    next.pinned = previous.pinned;
++    next.appIcons = previous.appIcons;
++    next.clickEffect = previous.clickEffect;
++    next.hoverSound = previous.hoverSound;
++    next.hoverSoundVolume = previous.hoverSoundVolume;
 +    for (std::size_t i = 0; i < next.monitorOverrides.size(); ++i) {
-+      next.monitorOverrides[i].pinned = previous.monitorOverrides[i].pinned;
++      auto& override = next.monitorOverrides[i];
++      const auto& previousOverride = previous.monitorOverrides[i];
++      override.pinned = previousOverride.pinned;
++      override.clickEffect = previousOverride.clickEffect;
++      override.hoverSound = previousOverride.hoverSound;
++      override.hoverSoundVolume = previousOverride.hoverSoundVolume;
 +    }
 +    return next == previous;
 +  }
@@ -202,25 +651,26 @@ index c9ee151..c1f3220 100644
    std::vector<std::string> dockPinnedOverridePath(const shell::dock::DockInstance& instance) {
      if (instance.pinnedOverridden && !instance.monitorOverrideTable.empty()) {
        return {"dock", "monitor", instance.monitorOverrideTable, "pinned"};
-@@ -255,6 +267,12 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
+@@ -255,6 +285,12 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
          if (newCfg == m_lastDockConfig && newShadow == m_lastShadow && newBarLayerStack == m_lastBarLayerStack) {
            return;
          }
 +        if (newShadow == m_lastShadow
 +            && newBarLayerStack == m_lastBarLayerStack
-+            && differsOnlyInPinned(newCfg, m_lastDockConfig)) {
-+          applyPinnedChange();
++            && differsOnlyInItems(newCfg, m_lastDockConfig)) {
++          applyItemsChange();
 +          return;
 +        }
          if (newBarLayerStack != m_lastBarLayerStack && newCfg == m_lastDockConfig && newShadow == m_lastShadow) {
            kLog.info("bar layer stack changed; recreating dock surfaces");
          }
-@@ -287,6 +305,26 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
+@@ -287,6 +323,32 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
    return true;
  }
  
-+// Pinning and reordering keep the surfaces, so the dock neither flashes nor hides mid-gesture.
-+void Dock::applyPinnedChange() {
++// Pinning, reordering, changing icons and tuning the pointer feedback keep the surfaces, so the dock neither flashes
++// nor hides mid-gesture.
++void Dock::applyItemsChange() {
 +  const auto& cfg = m_config->config().dock;
 +  m_lastDockConfig = cfg;
 +  const auto& outputs = m_platform->outputs();
@@ -229,7 +679,12 @@ index c9ee151..c1f3220 100644
 +    if (it == outputs.end()) {
 +      continue;
 +    }
-+    inst->config.pinned = ConfigService::resolveForOutput(cfg, *it).pinned;
++    const DockConfig resolved = ConfigService::resolveForOutput(cfg, *it);
++    inst->config.pinned = resolved.pinned;
++    inst->config.clickEffect = resolved.clickEffect;
++    inst->config.hoverSound = resolved.hoverSound;
++    inst->config.hoverSoundVolume = resolved.hoverSoundVolume;
++    inst->config.appIcons = cfg.appIcons;
 +    const auto* override = matchingDockMonitorOverride(cfg, *it);
 +    inst->pinnedOverridden = override != nullptr && override->pinned.has_value();
 +    if (inst->surface != nullptr) {
@@ -242,13 +697,41 @@ index c9ee151..c1f3220 100644
  void Dock::reload() {
    kLog.info("reloading config");
    const auto& cfg = m_config->config().dock;
-@@ -788,13 +826,21 @@ void Dock::createInstance(const WaylandOutput& output) {
+@@ -397,6 +459,10 @@ void Dock::detachInstanceState(shell::dock::DockInstance& inst) {
+   if (m_hoveredInstance == &inst) {
+     m_hoveredInstance = nullptr;
+   }
++  if (m_dialogOwner == &inst) {
++    FileDialog::cancelIfPending(); // its popup can't outlive the dock surface
++    m_dialogOwner = nullptr;
++  }
+   if (m_popupOwnerInstance == &inst) {
+     m_itemMenu.reset();
+     m_popupOwnerInstance = nullptr;
+@@ -473,6 +539,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
+       break;
+     }
+     m_hoveredInstance = it->second;
++    m_hoverSoundGate.enter(event.sx, event.sy, std::chrono::steady_clock::now());
+     shell::dock::DockInstance* const entered = m_hoveredInstance;
+     shell::dock::setDockPointerInside(*entered, true);
+     entered->inputDispatcher.pointerEnter(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
+@@ -526,6 +593,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
+     if (m_hoveredInstance != hovered) {
+       break;
+     }
++    playHoverSound(*m_hoveredInstance, event);
+     updateHoverZoomPointer(*m_hoveredInstance, static_cast<float>(event.sx), static_cast<float>(event.sy));
+     break;
+   }
+@@ -788,13 +856,23 @@ void Dock::createInstance(const WaylandOutput& output) {
          needsUpdate, needsLayout
      );
    });
 -  instance->surface->setFrameTickCallback([this, inst](float deltaMs) {
+-    if (m_config == nullptr || m_renderContext == nullptr || !inst->config.magnification) {
 +  instance->surface->setFrameTickCallback([this, inst](float /*deltaMs*/) {
-     if (m_config == nullptr || m_renderContext == nullptr || !inst->config.magnification) {
++    if (m_config == nullptr || m_renderContext == nullptr) {
        return;
      }
 -    if (shell::dock::updateHoverZoom(*inst, inst->snapshot, deltaMs) && inst->surface != nullptr) {
@@ -257,7 +740,9 @@ index c9ee151..c1f3220 100644
 +    const float stepMs = inst->motionTickAt.has_value()
 +        ? std::chrono::duration<float, std::milli>(now - *inst->motionTickAt).count()
 +        : shell::dock::motion::kFirstFrameMs;
-+    if (shell::dock::updateHoverZoom(*inst, inst->snapshot, stepMs) && inst->surface != nullptr) {
++    bool moving = shell::dock::updateClickMotion(*inst, stepMs);
++    moving |= shell::dock::updateHoverZoom(*inst, inst->snapshot, stepMs);
++    if (moving && inst->surface != nullptr) {
 +      inst->motionTickAt = now;
        inst->surface->requestFrameTick();
        inst->surface->requestRedraw();
@@ -266,7 +751,41 @@ index c9ee151..c1f3220 100644
      }
    });
    instance->surface->setAnimationManager(&instance->animations);
-@@ -964,6 +1010,7 @@ void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, flo
+@@ -944,6 +1022,33 @@ void Dock::clearHoverZoomPointer(shell::dock::DockInstance& instance) {
+   shell::dock::clearHoverZoom(instance, instance.snapshot);
+ }
+ 
++void Dock::playHoverSound(const shell::dock::DockInstance& instance, const PointerEvent& event) {
++  std::string_view item;
++  if (instance.launcherArea != nullptr && instance.launcherArea->hovered()) {
++    item = "\x1Flauncher"; // no app ID contains a control character
++  } else {
++    const auto it = std::ranges::find_if(instance.items, [](const auto& candidate) {
++      return candidate.area != nullptr && candidate.area->hovered();
++    });
++    if (it != instance.items.end()) {
++      item = it->idLower;
++    }
++  }
++  // Dragging has its own feedback, and icons of a dock that is still sliding in move under the pointer by themselves.
++  const bool muted = m_soundPlayer == nullptr
++      || !instance.config.hoverSound
++      || event.touch
++      || m_itemMenu != nullptr
++      || instance.drag.active
++      || instance.drag.armed
++      || instance.revealTimer.active()
++      || instance.hideOpacity < 0.999F;
++  const auto level = m_hoverSoundGate.move(item, event.sx, event.sy, muted, std::chrono::steady_clock::now());
++  if (level) {
++    m_soundPlayer->playHoverTick(instance.config.hoverSoundVolume, *level);
++  }
++}
++
+ // ── Private: item context menu (right-click) ──────────────────────────────────
+ 
+ void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, float mainPos) {
+@@ -964,6 +1069,7 @@ void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, flo
    shell::dock::dismissDockTooltip();
    shell::dock::applyDragVisuals(instance, cfg);
    if (instance.surface != nullptr) {
@@ -274,7 +793,7 @@ index c9ee151..c1f3220 100644
      instance.surface->requestRedraw();
    }
  }
-@@ -982,6 +1029,7 @@ void Dock::updateDrag(shell::dock::DockInstance& instance, float mainPos) {
+@@ -982,6 +1088,7 @@ void Dock::updateDrag(shell::dock::DockInstance& instance, float mainPos) {
  
    shell::dock::applyDragVisuals(instance, cfg);
    if (instance.surface != nullptr) {
@@ -282,7 +801,7 @@ index c9ee151..c1f3220 100644
      instance.surface->requestRedraw();
    }
  }
-@@ -1007,12 +1055,15 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
+@@ -1007,12 +1114,15 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
    }
  
    const auto& cfg = instance.config;
@@ -300,7 +819,7 @@ index c9ee151..c1f3220 100644
        instance.surface->requestRedraw();
      }
      return;
-@@ -1026,6 +1077,23 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
+@@ -1026,6 +1136,23 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
      --insertAt;
    }
    pinnedList.insert(pinnedList.begin() + static_cast<std::ptrdiff_t>(insertAt), std::move(moved));
@@ -324,18 +843,288 @@ index c9ee151..c1f3220 100644
    ConfigService* config = m_config;
    auto path = dockPinnedOverridePath(instance);
    DeferredCall::callLater([config, path = std::move(path), pinnedList = std::move(pinnedList)] mutable {
+@@ -1176,6 +1303,7 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
+   }
+ 
+   m_popupOwnerInstance = &instance;
++  TooltipManager::instance().onHoverChange(nullptr, static_cast<zwlr_layer_surface_v1*>(nullptr), nullptr);
+ 
+   auto windows = shell::dock::windowsForDockItem(
+       *m_platform, action.windowLookupIdLower, action.windowLookupWmClassLower,
+@@ -1242,8 +1370,13 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
+             }
+             m_config->setOverride(pinnedPath, std::move(pinnedList));
+           },
++      .chooseIcon = [this, &instance, entryForPin] { chooseItemIcon(instance, entryForPin); },
+       .closeMenu = [this] { closeItemMenu(); },
+   };
++  if (const auto icon = instance.config.appIcons.find(entryId);
++      icon != instance.config.appIcons.end() && !icon->second.empty()) {
++    callbacks.resetIcon = [this, entryId] { setItemIcon(entryId, {}); };
++  }
+ 
+   auto* layerSurface =
+       instance.surface != nullptr ? m_platform->layerSurfaceFor(instance.surface->wlSurface()) : nullptr;
+@@ -1256,6 +1389,124 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
+   }
+ }
+ 
++void Dock::chooseItemIcon(shell::dock::DockInstance& instance, const DesktopEntry& entry) {
++  // The menu's popup has to be gone before the dialog opens on the same surface. Closing it can't destroy the instance.
++  closeItemMenu();
++
++  FileDialogOptions options;
++  options.mode = FileDialogMode::Open;
++  options.defaultViewMode = FileDialogViewMode::Grid;
++  options.title = i18n::tr("dock.choose-icon-title", "app", entry.name.empty() ? entry.id : entry.name);
++  options.extensions = DirectoryScanner::imageExtensionFilter(true);
++  if (const auto icon = instance.config.appIcons.find(entry.id); icon != instance.config.appIcons.end()) {
++    applyPathDialogStartValue(options, FileUtils::expandUserPath(icon->second).string(), PathBrowseKind::File);
++  }
++
++  m_dialogRequester = &instance;
++  const bool opened =
++      FileDialog::open(std::move(options), [this, id = entry.id](std::optional<std::filesystem::path> picked) {
++        if (picked.has_value()) {
++          setItemIcon(id, picked->string());
++        }
++      });
++  m_dialogRequester = nullptr;
++  if (!opened) {
++    kLog.warn("could not open the icon file dialog");
++  }
++}
++
++void Dock::setItemIcon(const std::string& entryId, const std::string& icon) {
++  if (m_config == nullptr) {
++    return;
++  }
++  const std::vector<std::string> path{"dock", "app_icons", entryId};
++  if (!icon.empty()) {
++    m_config->setOverride(path, icon);
++    return;
++  }
++  m_config->clearOverride(path);
++  // An icon from the user's own config file can only be masked.
++  const auto& icons = m_config->config().dock.appIcons;
++  if (const auto it = icons.find(entryId); it != icons.end() && !it->second.empty()) {
++    m_config->setOverride(path, std::string{});
++  }
++}
++
++std::optional<LayerPopupParentContext> Dock::popupParentContextForSurface(wl_surface* surface) const {
++  const auto it = m_surfaceMap.find(surface);
++  if (it == m_surfaceMap.end() || it->second->surface == nullptr) {
++    return std::nullopt;
++  }
++  const auto& instance = *it->second;
++  auto* layerSurface = instance.surface->layerSurface();
++  const auto width = instance.surface->width();
++  const auto height = instance.surface->height();
++  if (layerSurface == nullptr || width == 0 || height == 0) {
++    return std::nullopt;
++  }
++
++  // Dialogs open in the middle of the output, not on top of the dock.
++  std::pair<std::int32_t, std::int32_t> offset{0, 0};
++  if (const auto* output = m_platform->findOutputByWl(instance.output); output != nullptr) {
++    const std::int32_t awayX = std::max(0, output->effectiveLogicalWidth() - static_cast<std::int32_t>(width)) / 2;
++    const std::int32_t awayY = std::max(0, output->effectiveLogicalHeight() - static_cast<std::int32_t>(height)) / 2;
++    switch (instance.config.position) {
++    case DockEdge::Bottom:
++      offset.second = -awayY;
++      break;
++    case DockEdge::Top:
++      offset.second = awayY;
++      break;
++    case DockEdge::Left:
++      offset.first = awayX;
++      break;
++    case DockEdge::Right:
++      offset.first = -awayX;
++      break;
++    }
++  }
++  return LayerPopupParentContext{
++      .surface = surface,
++      .attach = LayerShell::popupAttach(layerSurface),
++      .output = instance.output,
++      .width = width,
++      .height = height,
++      .offset = offset,
++  };
++}
++
++std::optional<LayerPopupParentContext> Dock::requestedPopupParentContext() const {
++  return m_dialogRequester != nullptr && m_dialogRequester->surface != nullptr
++      ? popupParentContextForSurface(m_dialogRequester->surface->wlSurface())
++      : std::nullopt;
++}
++
++void Dock::beginAttachedPopup(wl_surface* surface) {
++  const auto it = m_surfaceMap.find(surface);
++  if (it == m_surfaceMap.end()) {
++    return;
++  }
++  m_dialogOwner = it->second;
++  m_popupOwnerInstance = it->second; // keeps an auto-hiding dock in place
++  if (it->second->surface != nullptr) {
++    it->second->surface->setKeyboardInteractivity(LayerShellKeyboard::OnDemand); // typing and Escape in the dialog
++  }
++}
++
++void Dock::endAttachedPopup(wl_surface* surface) {
++  const auto it = m_surfaceMap.find(surface);
++  if (it == m_surfaceMap.end() || m_dialogOwner != it->second) {
++    return;
++  }
++  m_dialogOwner = nullptr;
++  if (it->second->surface != nullptr) {
++    it->second->surface->setKeyboardInteractivity(LayerShellKeyboard::None);
++  }
++  if (m_itemMenu == nullptr) {
++    closeItemMenu(); // resyncs hover and auto-hide
++  }
++}
++
+ void Dock::registerIpc(IpcService& ipc) {
+   ipc.bind(noctalia::cli::msg::dockShow, [this](const std::string&) -> std::string {
+     if (m_config) {
 diff --git a/src/shell/dock/dock.h b/src/shell/dock/dock.h
-index 719fe79..5c0f787 100644
+index 719fe79..21fc038 100644
 --- a/src/shell/dock/dock.h
 +++ b/src/shell/dock/dock.h
-@@ -38,6 +38,7 @@ public:
+@@ -1,7 +1,9 @@
+ #pragma once
+ 
+ #include "config/config_types.h"
++#include "shell/dialogs/layer_popup_host.h"
+ #include "shell/dock/dock_model.h"
++#include "shell/dock/hover_sound_gate.h"
+ #include "system/desktop_entry.h"
+ #include "system/icon_resolver.h"
+ #include "ui/signal.h"
+@@ -20,6 +22,7 @@ class CompositorPlatform;
+ class ConfigService;
+ class IpcService;
+ class RenderContext;
++class SoundPlayer;
+ struct PointerEvent;
+ struct WaylandOutput;
+ struct wl_surface;
+@@ -37,7 +40,9 @@ public:
+   ~Dock();
  
    bool initialize(CompositorPlatform& platform, ConfigService* config, RenderContext* renderContext);
++  void setSoundPlayer(SoundPlayer* soundPlayer) { m_soundPlayer = soundPlayer; }
    void reload();
-+  void applyPinnedChange();
++  void applyItemsChange();
    // Re-resolves item icons on the existing surfaces; never recreates the layer surface.
    void onIconThemeChanged();
    void show();
+@@ -53,6 +58,12 @@ public:
+   void requestRedraw();
+   bool onPointerEvent(const PointerEvent& event);
+ 
++  // Dialogs opened from the dock are popups of its surface.
++  std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const;
++  std::optional<LayerPopupParentContext> requestedPopupParentContext() const;
++  void beginAttachedPopup(wl_surface* surface);
++  void endAttachedPopup(wl_surface* surface);
++
+   void registerIpc(IpcService& ipc);
+ 
+ private:
+@@ -67,10 +78,13 @@ private:
+   void updateVisuals(shell::dock::DockInstance& instance);
+   void updateHoverZoomPointer(shell::dock::DockInstance& instance, float sceneX, float sceneY);
+   void clearHoverZoomPointer(shell::dock::DockInstance& instance);
++  void playHoverSound(const shell::dock::DockInstance& instance, const PointerEvent& event);
+   void activateOrLaunchItem(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);
+   void tryFulfillPendingLaunchFocus();
+   void openItemMenu(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);
+   void closeItemMenu();
++  void chooseItemIcon(shell::dock::DockInstance& instance, const DesktopEntry& entry);
++  void setItemIcon(const std::string& entryId, const std::string& icon); // empty: back to the app's own icon
+   void beginDrag(shell::dock::DockInstance& instance, std::size_t index, float mainPos);
+   void updateDrag(shell::dock::DockInstance& instance, float mainPos);
+   void endDrag(shell::dock::DockInstance& instance, bool commit);
+@@ -103,8 +117,12 @@ private:
+   shell::dock::DockInstance* m_hoveredInstance = nullptr;
+   shell::dock::DockInstance* m_popupOwnerInstance = nullptr; // instance that owns the current open popup
+   std::unique_ptr<shell::dock::DockPopup> m_itemMenu;        // right-click context menu
++  shell::dock::DockInstance* m_dialogRequester = nullptr;    // set while opening a dialog from this instance
++  shell::dock::DockInstance* m_dialogOwner = nullptr;        // instance that parents the open dialog
+   Signal<>::ScopedConnection m_appIconColorizeConn;
+   bool m_overlayDisplaySuppressed = false;
+   bool m_hadInstancesBeforeOverlaySuppress = false;
+   bool m_smartAutoHideReevalQueued = false;
++  SoundPlayer* m_soundPlayer = nullptr;
++  shell::dock::HoverSoundGate m_hoverSoundGate;
+ };
+diff --git a/src/shell/dock/dock_context_menu.cpp b/src/shell/dock/dock_context_menu.cpp
+index 9aa5c17..4a6524b 100644
+--- a/src/shell/dock/dock_context_menu.cpp
++++ b/src/shell/dock/dock_context_menu.cpp
+@@ -36,6 +36,8 @@ namespace shell::dock {
+     constexpr std::int32_t kMenuCloseAllId = -2;
+     constexpr std::int32_t kMenuSeparatorId = -3;
+     constexpr std::int32_t kMenuPinToggleId = -4;
++    constexpr std::int32_t kMenuChooseIconId = -5;
++    constexpr std::int32_t kMenuResetIconId = -6;
+     constexpr std::int32_t kMenuWindowBaseId = -1000;
+ 
+     bool isWindowClosable(const ToplevelInfo& window) {
+@@ -155,7 +157,7 @@ namespace shell::dock {
+ 
+     // IDs 0..N-1 -> desktop actions; negative constants -> windows / close commands.
+     std::vector<ContextMenuControlEntry> entries;
+-    entries.reserve(windows.size() * 2 + entry.actions.size() + 5);
++    entries.reserve(windows.size() * 2 + entry.actions.size() + 7);
+ 
+     const bool isPinned = pinned_apps::containsEntry(dockConfig.pinned, entry);
+     entries.push_back(
+@@ -168,6 +170,15 @@ namespace shell::dock {
+         }
+     );
+ 
++    if (callbacks.chooseIcon) {
++      entries.push_back(
++          ContextMenuControlEntry{.id = kMenuChooseIconId, .label = i18n::tr("dock.actions.change-icon")}
++      );
++    }
++    if (callbacks.resetIcon) {
++      entries.push_back(ContextMenuControlEntry{.id = kMenuResetIconId, .label = i18n::tr("dock.actions.reset-icon")});
++    }
++
+     std::vector<ContextMenuControlEntry> bodyEntries;
+     bodyEntries.reserve(windows.size() * 2 + entry.actions.size() + 4);
+ 
+@@ -418,6 +429,11 @@ namespace shell::dock {
+             if (callbacks.setEntryPinned) {
+               callbacks.setEntryPinned(!isPinned);
+             }
++          } else if (id == kMenuChooseIconId) {
++            callbacks.chooseIcon(); // closes the menu itself, before the file dialog opens
++            return;
++          } else if (id == kMenuResetIconId) {
++            callbacks.resetIcon();
+           } else if (id <= kMenuWindowBaseId) {
+             const auto actionIndex = static_cast<std::size_t>(kMenuWindowBaseId - id);
+             const auto idx = actionIndex / 2;
+diff --git a/src/shell/dock/dock_context_menu.h b/src/shell/dock/dock_context_menu.h
+index a6d2e2a..1d07c2d 100644
+--- a/src/shell/dock/dock_context_menu.h
++++ b/src/shell/dock/dock_context_menu.h
+@@ -44,6 +44,8 @@ namespace shell::dock {
+     std::function<void(std::size_t windowIndex, bool minimized)> setWindowMinimized;
+     std::function<void(const DesktopAction&)> launchAction;
+     std::function<void(bool pinned)> setEntryPinned;
++    std::function<void()> chooseIcon;
++    std::function<void()> resetIcon; // set only when the entry has a chosen icon
+     std::function<void()> closeMenu;
+   };
+ 
 diff --git a/src/shell/dock/dock_instance.cpp b/src/shell/dock/dock_instance.cpp
 index 1761440..21e4dba 100644
 --- a/src/shell/dock/dock_instance.cpp
@@ -390,10 +1179,10 @@ index 1761440..21e4dba 100644
            inst.hideOpacity = v;
            syncDockSlideLayerTransform(inst, inst.config);
 diff --git a/src/shell/dock/dock_instance.h b/src/shell/dock/dock_instance.h
-index e69debe..dfc95fd 100644
+index e69debe..f21265e 100644
 --- a/src/shell/dock/dock_instance.h
 +++ b/src/shell/dock/dock_instance.h
-@@ -8,9 +8,11 @@
+@@ -8,15 +8,18 @@
  #include "shell/dock/dock_model.h"
  #include "ui/signal.h"
  
@@ -405,7 +1194,14 @@ index e69debe..dfc95fd 100644
  #include <vector>
  
  class Box;
-@@ -58,6 +60,8 @@ namespace shell::dock {
+ class CompositorPlatform;
+ class ConfigService;
+ class Flex;
++class IconPressNode;
+ class InputArea;
+ class LayerSurface;
+ class Node;
+@@ -58,6 +61,8 @@ namespace shell::dock {
      float maxScrollOffset = 0.0F;
      InputDispatcher inputDispatcher;
      std::vector<shell::dock::DockItemView> items;
@@ -414,7 +1210,12 @@ index e69debe..dfc95fd 100644
      float iconRenderScale = 0.0F;
      DockSnapshot snapshot;
      bool pointerInside = false;
-@@ -68,7 +72,9 @@ namespace shell::dock {
+@@ -65,10 +70,14 @@ namespace shell::dock {
+     bool hoverPointerValid = false;
+     InputArea* launcherArea = nullptr;
+     Node* launcherIconNode = nullptr;
++    IconPressNode* launcherPressNode = nullptr;
++    motion::ClickMotion launcherClick;
      float launcherRestMainPos = 0.0F;
      float launcherRestCrossPos = 0.0F;
      float launcherHoverMainOffset = 0.0F;
@@ -424,7 +1225,7 @@ index e69debe..dfc95fd 100644
      AnimationManager::Id launcherScaleAnimId = 0;
      // Auto-hide: tracks visibility [0,1] driven by hover. Starts hidden so a fade queued before the
      // first scene build cannot animate from a visible state; the scene build sets the configured value.
-@@ -78,18 +84,20 @@ namespace shell::dock {
+@@ -78,18 +87,20 @@ namespace shell::dock {
      // smart_auto_hide: active workspace empty (or overview open); keep the dock visible.
      bool smartAutoHidePinnedVisible = false;
      Signal<>::ScopedConnection paletteConn;
@@ -447,20 +1248,35 @@ index e69debe..dfc95fd 100644
    };
  
 diff --git a/src/shell/dock/dock_items.cpp b/src/shell/dock/dock_items.cpp
-index 7b6430a..de12790 100644
+index 7b6430a..bb63a66 100644
 --- a/src/shell/dock/dock_items.cpp
 +++ b/src/shell/dock/dock_items.cpp
-@@ -11,7 +11,9 @@
+@@ -3,6 +3,7 @@
+ #include "config/config_service.h"
+ #include "core/ui_phase.h"
+ #include "i18n/i18n.h"
++#include "render/animation/motion_service.h"
+ #include "render/core/renderer.h"
+ #include "render/core/texture_manager.h"
+ #include "render/scene/input_area.h"
+@@ -11,7 +12,10 @@
  #include "shell/dock/dock_geometry.h"
  #include "shell/dock/dock_instance.h"
  #include "shell/dock/dock_model.h"
 +#include "shell/dock/dock_motion.h"
  #include "shell/dock/icon_shadow.h"
 +#include "shell/dock/icon_style.h"
++#include "shell/render/icon_press_node.h"
  #include "shell/tooltip/tooltip_manager.h"
  #include "shell/tooltip/tooltip_placement.h"
  #include "shell/wayland/layer_surface.h"
-@@ -28,9 +30,16 @@
+@@ -23,14 +27,22 @@
+ #include "ui/palette.h"
+ #include "ui/style.h"
+ #include "ui/surface_shadow.h"
++#include "util/file_utils.h"
+ 
+ #include <algorithm>
  #include <chrono>
  #include <cmath>
  #include <cstdint>
@@ -477,7 +1293,7 @@ index 7b6430a..de12790 100644
  #include <utility>
  #include <vector>
  
-@@ -49,13 +58,12 @@ namespace {
+@@ -49,13 +61,12 @@ namespace {
    constexpr float kMinimizedIndicatorThickness = 2.0F;
    constexpr float kCellPad = 6.0F;
    constexpr float kLauncherGlyphSizeRatio = 0.8F;
@@ -492,7 +1308,7 @@ index 7b6430a..de12790 100644
    constexpr auto kDragHoldDelay = std::chrono::milliseconds(300);
  
    float pointerMainOnRow(const DockConfig& cfg, const InputArea* area, float localX, float localY) {
-@@ -86,6 +94,31 @@ namespace {
+@@ -86,6 +97,31 @@ namespace {
      return std::max(1, static_cast<int>(std::round(static_cast<float>(cfg.iconSize) * dockIconPeakScale(cfg))));
    }
  
@@ -524,7 +1340,59 @@ index 7b6430a..de12790 100644
    ImageSourceOptions dockIconSourceOptions(const DockConfig& cfg) {
      return {.targetSize = cfg.iconSize, .oversample = dockIconPeakScale(cfg), .mipmap = true};
    }
-@@ -149,6 +182,53 @@ namespace {
+@@ -95,11 +131,14 @@ namespace {
+                                            : kCellPad;
+   }
+ 
+-  void applyHoverIconVisual(Node* iconNode, DockEdge edge, float baseX, float baseY, float iconSize, float scale) {
++  // `pressScale` shrinks the icon about its own center, whatever edge magnification grows it from.
++  void applyHoverIconVisual(
++      Node* iconNode, DockEdge edge, float baseX, float baseY, float iconSize, float scale, float pressScale
++  ) {
+     if (iconNode == nullptr) {
+       return;
+     }
+-    iconNode->setScale(scale);
++    iconNode->setScale(scale * pressScale);
+     const float shift = scale > 1.0F ? iconSize * (1.0F - scale) * 0.5F : 0.0F;
+     float x = baseX;
+     float y = baseY;
+@@ -108,16 +147,18 @@ namespace {
+   }
+ 
+   void applyBadgeVisual(
+-      Box* badge, DockEdge edge, float iconBaseX, float iconBaseY, float iconSize, float badgeSize, float iconScale
++      Box* badge, DockEdge edge, float iconBaseX, float iconBaseY, float iconSize, float badgeSize, float iconScale,
++      float pressScale
+   ) {
+     if (badge == nullptr) {
+       return;
+     }
+-    badge->setScale(iconScale);
+     const float shift = iconScale > 1.0F ? iconSize * (1.0F - iconScale) * 0.5F : 0.0F;
+     float iconX = iconBaseX;
+     float iconY = iconBaseY;
+     shell::dock::shiftAlongEdge(edge, iconX, iconY, shift);
++    iconScale *= pressScale;
++    badge->setScale(iconScale);
+     const float iconLeft = iconX + iconSize * (1.0F - iconScale) * 0.5F;
+     const float iconRight = iconX + iconSize * (1.0F + iconScale) * 0.5F;
+     const float iconTop = iconY + iconSize * (1.0F - iconScale) * 0.5F;
+@@ -134,10 +175,10 @@ namespace {
+ 
+   void applyHoverItemVisual(
+       Node* iconNode, Box* badge, DockEdge edge, float iconBaseX, float iconBaseY, float iconSize, float badgeSize,
+-      float scale
++      float scale, float pressScale
+   ) {
+-    applyHoverIconVisual(iconNode, edge, iconBaseX, iconBaseY, iconSize, scale);
+-    applyBadgeVisual(badge, edge, iconBaseX, iconBaseY, iconSize, badgeSize, scale);
++    applyHoverIconVisual(iconNode, edge, iconBaseX, iconBaseY, iconSize, scale, pressScale);
++    applyBadgeVisual(badge, edge, iconBaseX, iconBaseY, iconSize, badgeSize, scale, pressScale);
+   }
+ 
+   void applyShellAppIconColorization(Image* image, const ShellConfig& shell, const DockConfig& dock) {
+@@ -149,6 +190,66 @@ namespace {
      image->setSaturation(tint.has_value() ? 1.0F : dock.iconSaturation);
    }
  
@@ -539,13 +1407,20 @@ index 7b6430a..de12790 100644
 +    };
 +  }
 +
-+  // Styled icons, kept because the row is rebuilt whenever an app opens or closes. Main thread only.
++  // Styled icons, kept because the row is rebuilt whenever an app opens or closes. The oldest go first once a changed
++  // style or size has left too many behind. Main thread only.
 +  const LoadedImageFile& styledIcon(
 +      const std::string& iconPath, const std::optional<LoadedImageFile>& pixels, int size,
 +      const shell::dock::IconStyleOptions& options
 +  ) {
-+    constexpr std::size_t kMaxCached = 96;
-+    static std::unordered_map<std::string, LoadedImageFile> cache;
++    constexpr std::size_t kMaxBytes = 4U * 1024U * 1024U;
++    struct Entry {
++      LoadedImageFile image;
++      std::uint64_t lastUsed = 0;
++    };
++    static std::unordered_map<std::string, Entry> cache;
++    static std::size_t cachedBytes = 0;
++    static std::uint64_t uses = 0;
 +
 +    std::string key;
 +    if (pixels) {
@@ -561,7 +1436,8 @@ index 7b6430a..de12790 100644
 +        options.tint[1], options.tint[2], options.glass, options.lightTheme
 +    );
 +    if (const auto it = cache.find(key); it != cache.end()) {
-+      return it->second;
++      it->second.lastUsed = ++uses;
++      return it->second.image;
 +    }
 +    LoadedImageFile styled;
 +    if (pixels) {
@@ -569,16 +1445,21 @@ index 7b6430a..de12790 100644
 +    } else if (const auto loaded = loadImageFile(iconPath, std::max(size, kMinStyleSourceSize)); loaded) {
 +      styled = shell::dock::makeStyledIcon(*loaded, size, options);
 +    }
-+    if (cache.size() >= kMaxCached) {
-+      cache.clear();
++    cachedBytes += styled.rgba.size();
++    while (cachedBytes > kMaxBytes && !cache.empty()) {
++      const auto oldest = std::ranges::min_element(cache, {}, [](const auto& item) { return item.second.lastUsed; });
++      cachedBytes -= oldest->second.image.rgba.size();
++      cache.erase(oldest);
 +    }
-+    return cache.emplace(std::move(key), std::move(styled)).first->second;
++    Entry& entry = cache[std::move(key)];
++    entry = {.image = std::move(styled), .lastUsed = ++uses};
++    return entry.image;
 +  }
 +
    float itemRestCenterMain(float restMainPos, float cellMain) { return restMainPos + cellMain * 0.5F; }
  
    void applyItemMainOffset(InputArea* area, bool vertical, float restMain, float restCross, float offset) {
-@@ -162,23 +242,6 @@ namespace {
+@@ -162,23 +263,6 @@ namespace {
      }
    }
  
@@ -602,7 +1483,35 @@ index 7b6430a..de12790 100644
    void computeSymmetricSpreadOffsets(const std::vector<float>& scales, float iconSize, std::vector<float>& outOffsets) {
      const std::size_t count = scales.size();
      outOffsets.assign(count, 0.0F);
-@@ -361,9 +424,9 @@ namespace {
+@@ -334,14 +418,14 @@ namespace {
+ 
+   void applyAnimatedIconScale(
+       shell::dock::DockInstance& instance, Node* iconNode, float& visualScale, AnimationManager::Id& animId,
+-      float targetScale
++      float targetScale, const shell::dock::motion::ClickMotion& click
+   ) {
+     if (iconNode == nullptr) {
+       return;
+     }
+     if (visualScale < 0.0F) {
+       visualScale = targetScale;
+-      iconNode->setScale(targetScale);
++      iconNode->setScale(targetScale * click.scale());
+       return;
+     }
+     if (std::abs(visualScale - targetScale) <= 0.001F) {
+@@ -352,18 +436,19 @@ namespace {
+     }
+     animId = instance.animations.animate(
+         visualScale, targetScale, Style::animNormal, Easing::EaseOutCubic,
+-        [node = iconNode, visualScalePtr = &visualScale](float value) {
++        [node = iconNode, visualScalePtr = &visualScale, clickPtr = &click](float value) {
+           *visualScalePtr = value;
+-          node->setScale(value);
++          node->setScale(value * clickPtr->scale());
+         },
+         [animIdPtr = &animId] { *animIdPtr = 0; }
+     );
    }
  
    bool applyHoverIconScale(
@@ -610,12 +1519,13 @@ index 7b6430a..de12790 100644
 -      float targetScale, float restScale, float lerpFactor, DockEdge edge, float baseX, float baseY, float iconSize,
 -      Box* badge, float badgeSize
 +      Node* iconNode, float& visualScale, float& velocity, AnimationManager::Id& animId,
-+      shell::dock::DockInstance& instance, float targetScale, float restScale, const shell::dock::motion::Spring& spring,
-+      float deltaMs, DockEdge edge, float baseX, float baseY, float iconSize, Box* badge, float badgeSize
++      shell::dock::DockInstance& instance, float targetScale, float restScale,
++      const shell::dock::motion::Spring& spring, float deltaMs, DockEdge edge, float baseX, float baseY, float iconSize,
++      Box* badge, float badgeSize, float pressScale
    ) {
      if (iconNode == nullptr) {
        return false;
-@@ -374,19 +437,13 @@ namespace {
+@@ -374,19 +459,95 @@ namespace {
      }
      if (visualScale < 0.0F) {
        visualScale = restScale;
@@ -628,20 +1538,143 @@ index 7b6430a..de12790 100644
 -        applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, targetScale);
 -      }
 -      return false;
--    }
++    const bool moving = shell::dock::motion::step(
++        visualScale, velocity, targetScale, spring, deltaMs, shell::dock::motion::kScaleEpsilon
++    );
++    applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, visualScale, pressScale);
++    return moving;
++  }
++
++  // ── Click feedback ───────────────────────────────────────────────────────────
++
++  void requestMotionFrame(shell::dock::DockInstance& instance) {
++    if (instance.surface != nullptr) {
++      instance.surface->requestFrameTick();
++      instance.surface->requestRedraw();
+     }
 -    const float next = visualScale + (targetScale - visualScale) * lerpFactor;
 -    visualScale = next;
 -    applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, next);
 -    return true;
-+    const bool moving = shell::dock::motion::step(
-+        visualScale, velocity, targetScale, spring, deltaMs, shell::dock::motion::kScaleEpsilon
-+    );
-+    applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, visualScale);
-+    return moving;
++  }
++
++  void cancelIconPress(shell::dock::DockInstance& instance, shell::dock::motion::ClickMotion& click) {
++    if (click.buttonDown) {
++      click.release();
++      requestMotionFrame(instance);
++    }
++  }
++
++  // Follows the left button on one icon: down presses it in, leaving the icon or starting a drag lets it out again.
++  void trackIconPress(
++      shell::dock::DockInstance& instance, shell::dock::motion::ClickMotion& click, const InputArea::PointerData& data
++  ) {
++    if (data.button != BTN_LEFT) {
++      return;
++    }
++    if (!data.pressed) {
++      cancelIconPress(instance, click);
++    } else if (instance.config.clickEffect) {
++      click.press();
++      requestMotionFrame(instance);
++    }
++  }
++
++  void trackIconPressMotion(
++      shell::dock::DockInstance& instance, shell::dock::motion::ClickMotion& click, const InputArea& area,
++      const InputArea::PointerData& data, bool dragging
++  ) {
++    const bool inside =
++        data.localX >= 0.0F && data.localY >= 0.0F && data.localX < area.width() && data.localY < area.height();
++    const bool held = click.buttonDown && inside && !dragging;
++    if (click.held != held) {
++      click.held = held;
++      requestMotionFrame(instance);
++    }
++  }
++
++  void lightUpIcon(
++      shell::dock::DockInstance& instance, shell::dock::motion::ClickMotion& click, const Node* iconNode,
++      const InputArea::PointerData& data
++  ) {
++    if (!instance.config.clickEffect
++        || iconNode == nullptr
++        || iconNode->width() <= 0.0F
++        || iconNode->height() <= 0.0F) {
++      return;
++    }
++    // The click carries the position of the press, in scene coordinates.
++    float x = 0.0F;
++    float y = 0.0F;
++    (void)Node::mapFromScene(iconNode, data.sceneX, data.sceneY, x, y);
++    click.click(x / iconNode->width(), y / iconNode->height());
++    requestMotionFrame(instance);
++  }
++
++  void applyPressVisual(IconPressNode* node, const shell::dock::motion::ClickMotion& click) {
++    if (node == nullptr) {
++      return;
++    }
++    constexpr float kLightOpacity = 0.42F;
++    node->setStyle({
++        .dim = click.dim(),
++        .light = click.brightness() * kLightOpacity,
++        .spread = click.spread,
++        .originX = click.originX,
++        .originY = click.originY,
++    });
++  }
++
++  IconPressNode* addPressNode(Node* iconNode, const Image* image) {
++    auto node = std::make_unique<IconPressNode>(image);
++    node->setSize(iconNode->width(), iconNode->height());
++    return static_cast<IconPressNode*>(iconNode->addChild(std::move(node)));
    }
  
  } // namespace
-@@ -516,6 +573,23 @@ namespace shell::dock {
+@@ -452,6 +613,7 @@ namespace shell::dock {
+           },
+       });
+       instance.launcherIconNode = static_cast<Image*>(launcherImage.get());
++      instance.launcherPressNode = addPressNode(launcherImage.get(), static_cast<Image*>(launcherImage.get()));
+       areaNode->addChild(std::move(launcherImage));
+     } else {
+       auto launcherGlyph = ui::glyph({
+@@ -467,11 +629,13 @@ namespace shell::dock {
+           },
+       });
+       instance.launcherIconNode = static_cast<Glyph*>(launcherGlyph.get());
++      instance.launcherPressNode = addPressNode(launcherGlyph.get(), nullptr);
+       areaNode->addChild(std::move(launcherGlyph));
+     }
+     instance.launcherArea = areaNode.get();
+     instance.launcherVisualScale = cfg.inactiveScale;
+-    instance.launcherIconNode->setScale(cfg.inactiveScale);
++    instance.launcherIconNode->setScale(cfg.inactiveScale * instance.launcherClick.scale());
++    applyPressVisual(instance.launcherPressNode, instance.launcherClick);
+     if (instance.launcherScaleAnimId != 0) {
+       instance.animations.cancel(instance.launcherScaleAnimId);
+       instance.launcherScaleAnimId = 0;
+@@ -480,7 +644,18 @@ namespace shell::dock {
+     auto* instPtr = &instance;
+     configureDockTooltip(*areaNode, cfg, i18n::tr("dock.launcher"));
+     areaNode->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT}));
++    areaNode->setOnPress([instPtr](const InputArea::PointerData& d) {
++      trackIconPress(*instPtr, instPtr->launcherClick, d);
++    });
++    areaNode->setOnMotion([instPtr, area = areaNode.get()](const InputArea::PointerData& d) {
++      trackIconPressMotion(*instPtr, instPtr->launcherClick, *area, d, false);
++    });
++    areaNode->setOnLeave([instPtr] { cancelIconPress(*instPtr, instPtr->launcherClick); });
++    areaNode->setOnCancel([instPtr] { cancelIconPress(*instPtr, instPtr->launcherClick); });
+     areaNode->setOnClick([instPtr, clickContext](const InputArea::PointerData& d) {
++      if (d.button == BTN_LEFT) {
++        lightUpIcon(*instPtr, instPtr->launcherClick, instPtr->launcherIconNode, d);
++      }
+       if (d.button == BTN_LEFT && clickContext->callbacks.toggleLauncher) {
+         clickContext->callbacks.toggleLauncher(*instPtr);
+       }
+@@ -516,6 +691,33 @@ namespace shell::dock {
          .callbacks = callbacks,
      });
  
@@ -662,18 +1695,39 @@ index 7b6430a..de12790 100644
 +      }
 +    }
 +
++    // Launching or closing an app rebuilds the row, often right after the click that caused it.
++    std::unordered_map<std::string, motion::ClickMotion> clicksInMotion;
++    for (auto& item : instance.items) {
++      item.click.release(); // the button now belongs to an icon that is going away
++      if (!item.click.atRest()) {
++        clicksInMotion.emplace(item.idLower, item.click);
++      }
++    }
++    instance.launcherClick.release();
++
      for (auto& item : instance.items) {
        if (item.scaleAnimId != 0) {
          instance.animations.cancel(item.scaleAnimId);
-@@ -559,6 +633,7 @@ namespace shell::dock {
+@@ -535,6 +737,7 @@ namespace shell::dock {
+     instance.items.clear();
+     instance.launcherArea = nullptr;
+     instance.launcherIconNode = nullptr;
++    instance.launcherPressNode = nullptr;
+     instance.launcherVisualScale = -1.0F;
+     if (instance.launcherScaleAnimId != 0) {
+       instance.animations.cancel(instance.launcherScaleAnimId);
+@@ -559,6 +762,10 @@ namespace shell::dock {
      for (std::size_t itemIndex = 0; itemIndex < itemModels.size(); ++itemIndex) {
        const auto& model = itemModels[itemIndex];
        auto& item = instance.items.emplace_back();
 +      item.idLower = model.idLower;
++      if (const auto it = clicksInMotion.find(item.idLower); it != clicksInMotion.end()) {
++        item.click = it->second;
++      }
        DockItemAction action{
            .entry = model.entry,
            .idLower = model.idLower,
-@@ -576,13 +651,20 @@ namespace shell::dock {
+@@ -576,13 +783,23 @@ namespace shell::dock {
          areaNode->setSize(cellCross, cellMain);
        }
  
@@ -685,10 +1739,15 @@ index 7b6430a..de12790 100644
 +                      : deps.iconResolver.resolve(name, iconDecodeTarget);
 +      };
        const bool preferDesktopIcon = deps.model.config.config().shell.appIconSource == AppIconSource::DESKTOP;
-       std::string iconPath = preferDesktopIcon && !model.entry.icon.empty()
+-      std::string iconPath = preferDesktopIcon && !model.entry.icon.empty()
 -          ? deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget)
-+          ? resolveIcon(model.entry.icon)
-           : std::string{};
+-          : std::string{};
++      // A chosen icon that can't be found (a moved file, say) falls through to the app's own icon.
++      std::string iconPath =
++          model.userIcon.empty() ? std::string{} : resolveIcon(FileUtils::expandUserPath(model.userIcon).string());
++      if (iconPath.empty() && preferDesktopIcon && !model.entry.icon.empty()) {
++        iconPath = resolveIcon(model.entry.icon);
++      }
        std::optional<LoadedImageFile> source;
        if (iconPath.empty() && !model.customIconName.empty()) {
 -        iconPath = deps.iconResolver.resolve(model.customIconName, iconDecodeTarget);
@@ -696,7 +1755,7 @@ index 7b6430a..de12790 100644
        }
        if (iconPath.empty() && model.customIconPixels != nullptr && !model.customIconPixels->rgba.empty()) {
          source = LoadedImageFile{
-@@ -592,7 +674,7 @@ namespace shell::dock {
+@@ -592,7 +809,7 @@ namespace shell::dock {
          };
        }
        if (!preferDesktopIcon && iconPath.empty() && !source.has_value() && !model.entry.icon.empty()) {
@@ -705,7 +1764,7 @@ index 7b6430a..de12790 100644
        }
        if (iconPath.empty() && !source.has_value()) {
          if (const auto internal = internal_apps::metadataForDesktopEntry(model.entry); internal.has_value()) {
-@@ -605,6 +687,15 @@ namespace shell::dock {
+@@ -605,6 +822,15 @@ namespace shell::dock {
        const int density = static_cast<int>(
            std::ceil(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale()) / iSize)
        );
@@ -721,7 +1780,7 @@ index 7b6430a..de12790 100644
        if (cfg.iconShadow && !source.has_value() && !iconPath.empty()) {
          const int target =
              static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
-@@ -615,13 +706,13 @@ namespace shell::dock {
+@@ -615,13 +841,13 @@ namespace shell::dock {
        auto iconImg = ui::image({
            .width = iSize,
            .height = iSize,
@@ -737,7 +1796,132 @@ index 7b6430a..de12790 100644
                );
              } else if (!iconPath.empty()) {
                image.setSourceFile(renderer, iconPath, iconOptions);
-@@ -1044,18 +1135,17 @@ namespace shell::dock {
+@@ -692,6 +918,8 @@ namespace shell::dock {
+       } else {
+         item.iconNode = areaNode->addChild(makeFallbackGlyph());
+       }
++      item.pressNode = addPressNode(item.iconNode, item.iconImage);
++      applyPressVisual(item.pressNode, item.click);
+ 
+       if (cfg.showDots) {
+         const float dot = std::max(kDotMinSize, std::round(iSize * kDotSizeRatio));
+@@ -748,7 +976,7 @@ namespace shell::dock {
+                 .height = bd,
+                 .visible = false,
+                 .configure = [edge, iSize, bd](Box& box) {
+-                  applyBadgeVisual(&box, edge, kCellPad, kCellPad, iSize, bd, 1.0F);
++                  applyBadgeVisual(&box, edge, kCellPad, kCellPad, iSize, bd, 1.0F, 1.0F);
+                 },
+             })
+         );
+@@ -771,6 +999,7 @@ namespace shell::dock {
+       areaNode->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+       const bool itemPinned = itemIndex < pinnedCount;
+       areaNode->setOnPress([instPtr, clickContext, itemIndex, itemPinned](const InputArea::PointerData& d) {
++        trackIconPress(*instPtr, instPtr->items[itemIndex].click, d);
+         if (d.button != BTN_LEFT) {
+           return;
+         }
+@@ -815,7 +1044,13 @@ namespace shell::dock {
+           resetDockItemDragState(*instPtr);
+         }
+       });
++      areaNode->setOnLeave([instPtr, itemIndex] { cancelIconPress(*instPtr, instPtr->items[itemIndex].click); });
++      areaNode->setOnCancel([instPtr, itemIndex] { cancelIconPress(*instPtr, instPtr->items[itemIndex].click); });
+       areaNode->setOnMotion([instPtr, clickContext, itemIndex, itemPinned](const InputArea::PointerData& d) {
++        if (auto& view = instPtr->items[itemIndex]; view.area != nullptr) {
++          const bool dragging = itemPinned && (instPtr->drag.armed || instPtr->drag.active);
++          trackIconPressMotion(*instPtr, view.click, *view.area, d, dragging);
++        }
+         if (!itemPinned || instPtr->drag.sourceIndex != itemIndex) {
+           return;
+         }
+@@ -834,7 +1069,8 @@ namespace shell::dock {
+           clickContext->callbacks.beginDrag(*instPtr, itemIndex, mainPos);
+         }
+       });
+-      areaNode->setOnClick([action = std::move(action), instPtr, clickContext](const InputArea::PointerData& d) {
++      areaNode->setOnClick([action = std::move(action), instPtr, clickContext,
++                            itemIndex](const InputArea::PointerData& d) {
+         if (d.button == BTN_RIGHT) {
+           if (clickContext->callbacks.openItemMenu) {
+             clickContext->callbacks.openItemMenu(*instPtr, action);
+@@ -851,6 +1087,8 @@ namespace shell::dock {
+         if (instPtr->drag.active || instPtr->drag.armed) {
+           return;
+         }
++        auto& view = instPtr->items[itemIndex];
++        lightUpIcon(*instPtr, view.click, view.iconNode, d);
+         handleItemClick(*instPtr, action, *clickContext);
+       });
+ 
+@@ -862,7 +1100,9 @@ namespace shell::dock {
+           item.visualScale = iconScale;
+           item.hoverMainOffset = 0.0F;
+           const float badgeSize = std::max(kBadgeMinSize, iSize * kBadgeSizeRatio);
+-          applyHoverItemVisual(iconNode, item.badge, edge, kCellPad, kCellPad, iSize, badgeSize, iconScale);
++          applyHoverItemVisual(
++              iconNode, item.badge, edge, kCellPad, kCellPad, iSize, badgeSize, iconScale, item.click.scale()
++          );
+         }
+       }
+     }
+@@ -875,15 +1115,15 @@ namespace shell::dock {
+       const float launcherScale = cfg.inactiveScale;
+       instance.launcherVisualScale = launcherScale;
+       applyHoverItemVisual(
+-          instance.launcherIconNode, nullptr, edge, kCellPad, launcherIconBaseY(cfg, iSize), iSize, 0.0F, launcherScale
++          instance.launcherIconNode, nullptr, edge, kCellPad, launcherIconBaseY(cfg, iSize), iSize, 0.0F, launcherScale,
++          instance.launcherClick.scale()
+       );
+     }
+ 
+     shell::dock::resizeSurface(instance, cfg, deps.model.config.config().shell.shadow);
+ 
+-    if (cfg.magnification && instance.surface != nullptr) {
+-      instance.surface->requestFrameTick();
+-      instance.surface->requestRedraw();
++    if (cfg.magnification || !clicksInMotion.empty() || !instance.launcherClick.atRest()) {
++      requestMotionFrame(instance);
+     }
+   }
+ 
+@@ -915,15 +1155,17 @@ namespace shell::dock {
+           }
+           if (item.visualScale < 0.0F) {
+             item.visualScale = iconScale;
+-            iconNode->setScale(iconScale);
++            iconNode->setScale(iconScale * item.click.scale());
+           } else if (!isDraggedItem && std::abs(item.visualScale - iconScale) > 0.001F) {
+-            applyAnimatedIconScale(instance, iconNode, item.visualScale, item.scaleAnimId, iconScale);
++            applyAnimatedIconScale(instance, iconNode, item.visualScale, item.scaleAnimId, iconScale, item.click);
+           }
+         }
+ 
+         if (item.badge != nullptr && !cfg.magnification) {
+           const float bd = std::max(kBadgeMinSize, static_cast<float>(cfg.iconSize) * kBadgeSizeRatio);
+-          applyBadgeVisual(item.badge, edge, kCellPad, kCellPad, static_cast<float>(cfg.iconSize), bd, 1.0F);
++          applyBadgeVisual(
++              item.badge, edge, kCellPad, kCellPad, static_cast<float>(cfg.iconSize), bd, 1.0F, item.click.scale()
++          );
+         }
+ 
+         if (!cfg.magnification && !dragActive) {
+@@ -1025,10 +1267,11 @@ namespace shell::dock {
+       instance.launcherIconNode->setPosition(kCellPad, launcherIconBaseY(cfg, iSize));
+       if (instance.launcherVisualScale < 0.0F) {
+         instance.launcherVisualScale = iconScale;
+-        instance.launcherIconNode->setScale(iconScale);
++        instance.launcherIconNode->setScale(iconScale * instance.launcherClick.scale());
+       } else if (std::abs(instance.launcherVisualScale - iconScale) > 0.001F) {
+         applyAnimatedIconScale(
+-            instance, instance.launcherIconNode, instance.launcherVisualScale, instance.launcherScaleAnimId, iconScale
++            instance, instance.launcherIconNode, instance.launcherVisualScale, instance.launcherScaleAnimId, iconScale,
++            instance.launcherClick
+         );
+       }
+       instance.launcherHoverMainOffset = 0.0F;
+@@ -1044,18 +1287,17 @@ namespace shell::dock {
      // Magnification owns active/inactive scale via updateHoverZoom; kick it on focus updates.
      if (cfg.magnification
          && instance.surface != nullptr
@@ -758,7 +1942,7 @@ index 7b6430a..de12790 100644
      instance.surface->requestFrameTick();
      instance.surface->requestRedraw();
    }
-@@ -1092,17 +1182,37 @@ namespace shell::dock {
+@@ -1092,17 +1334,37 @@ namespace shell::dock {
      return true;
    }
  
@@ -802,7 +1986,7 @@ index 7b6430a..de12790 100644
      const DockEdge edge = cfg.position;
      const bool vertical = shell::dock::isVerticalEdge(edge);
      const auto iSize = static_cast<float>(cfg.iconSize);
-@@ -1110,7 +1220,9 @@ namespace shell::dock {
+@@ -1110,7 +1372,9 @@ namespace shell::dock {
      const float itemPitch = cellMain + static_cast<float>(cfg.itemSpacing);
      const float badgeSize = std::max(kBadgeMinSize, iSize * kBadgeSizeRatio);
      const float baseLauncherScale = cfg.inactiveScale;
@@ -813,7 +1997,7 @@ index 7b6430a..de12790 100644
      const std::size_t itemCount = std::min(instance.items.size(), snapshot.items.size());
      bool needsMoreFrames = false;
  
-@@ -1119,8 +1231,13 @@ namespace shell::dock {
+@@ -1119,8 +1383,14 @@ namespace shell::dock {
        Box* badge = nullptr;
        Node* iconNode = nullptr;
        float* visualScale = nullptr;
@@ -822,12 +2006,13 @@ index 7b6430a..de12790 100644
 +      float* hoverMainVelocity = nullptr;
        AnimationManager::Id* scaleAnimId = nullptr;
 +      DockItemView* item = nullptr; // null for the launcher button
++      float pressScale = 1.0F;
 +      float dragTarget = 0.0F;
 +      bool held = false;
        float restMainPos = 0.0F;
        float restCrossPos = 0.0F;
        float baseScale = 1.0F;
-@@ -1139,7 +1256,9 @@ namespace shell::dock {
+@@ -1139,8 +1409,11 @@ namespace shell::dock {
                .area = instance.launcherArea,
                .iconNode = instance.launcherIconNode,
                .visualScale = &instance.launcherVisualScale,
@@ -835,9 +2020,11 @@ index 7b6430a..de12790 100644
                .hoverMainOffset = &instance.launcherHoverMainOffset,
 +              .hoverMainVelocity = &instance.launcherHoverMainVelocity,
                .scaleAnimId = &instance.launcherScaleAnimId,
++              .pressScale = instance.launcherClick.scale(),
                .restMainPos = instance.launcherRestMainPos,
                .restCrossPos = instance.launcherRestCrossPos,
-@@ -1160,8 +1279,13 @@ namespace shell::dock {
+               .baseScale = baseLauncherScale,
+@@ -1160,8 +1433,14 @@ namespace shell::dock {
                .badge = item.badge,
                .iconNode = iconNode,
                .visualScale = &item.visualScale,
@@ -846,12 +2033,13 @@ index 7b6430a..de12790 100644
 +              .hoverMainVelocity = &item.hoverMainVelocity,
                .scaleAnimId = &item.scaleAnimId,
 +              .item = &item,
++              .pressScale = item.click.scale(),
 +              .dragTarget = dragTargetOffset(instance, cfg, itemIndex, itemPitch),
 +              .held = dragActive && itemIndex == instance.drag.sourceIndex,
                .restMainPos = item.restMainPos,
                .restCrossPos = item.restCrossPos,
                .baseScale = model.active ? cfg.activeScale : cfg.inactiveScale,
-@@ -1175,7 +1299,9 @@ namespace shell::dock {
+@@ -1175,8 +1454,11 @@ namespace shell::dock {
                .area = instance.launcherArea,
                .iconNode = instance.launcherIconNode,
                .visualScale = &instance.launcherVisualScale,
@@ -859,9 +2047,11 @@ index 7b6430a..de12790 100644
                .hoverMainOffset = &instance.launcherHoverMainOffset,
 +              .hoverMainVelocity = &instance.launcherHoverMainVelocity,
                .scaleAnimId = &instance.launcherScaleAnimId,
++              .pressScale = instance.launcherClick.scale(),
                .restMainPos = instance.launcherRestMainPos,
                .restCrossPos = instance.launcherRestCrossPos,
-@@ -1195,7 +1321,7 @@ namespace shell::dock {
+               .baseScale = baseLauncherScale,
+@@ -1195,7 +1477,7 @@ namespace shell::dock {
                                                          cfg.magnificationScale, kHoverZoomFalloffInfluence
                                                      )
                                                    : 1.0F;
@@ -870,7 +2060,7 @@ index 7b6430a..de12790 100644
        slotScales.push_back(slot.targetScale);
      }
  
-@@ -1221,20 +1347,36 @@ namespace shell::dock {
+@@ -1221,20 +1503,37 @@ namespace shell::dock {
      }
  
      for (HoverSlot& slot : slots) {
@@ -905,7 +2095,8 @@ index 7b6430a..de12790 100644
 -      }
 +      needsMoreFrames |= applyHoverIconScale(
 +          slot.iconNode, *slot.visualScale, *slot.scaleVelocity, *slot.scaleAnimId, instance, slot.targetScale,
-+          slot.baseScale, hoverSpring, deltaMs, edge, slot.iconBaseX, slot.iconBaseY, iSize, slot.badge, badgeSize
++          slot.baseScale, hoverSpring, deltaMs, edge, slot.iconBaseX, slot.iconBaseY, iSize, slot.badge, badgeSize,
++          slot.pressScale
 +      );
  
        const float paintScale = *slot.visualScale > 0.0F ? *slot.visualScale : slot.targetScale;
@@ -916,10 +2107,47 @@ index 7b6430a..de12790 100644
        if (!instance.drag.active) {
          syncHoveredTooltipAnchor(slot.area, cfg, iSize, paintScale);
        }
-@@ -1246,6 +1388,34 @@ namespace shell::dock {
+@@ -1246,6 +1545,71 @@ namespace shell::dock {
      return needsMoreFrames;
    }
  
++  bool updateClickMotion(DockInstance& instance, float deltaMs) {
++    const auto& cfg = instance.config;
++    const auto& motionService = MotionService::instance();
++    const auto iSize = static_cast<float>(cfg.iconSize);
++    bool moving = false;
++
++    const auto advance = [&](motion::ClickMotion& click, IconPressNode* pressNode, Node* iconNode, Box* badge,
++                             float visualScale) {
++      if (click.atRest() && (pressNode == nullptr || !pressNode->visible())) {
++        return;
++      }
++      if (motionService.enabled()) {
++        moving |= click.step(deltaMs, motionService.speed());
++      } else {
++        click.settle();
++      }
++      applyPressVisual(pressNode, click);
++      // With magnification, updateHoverZoom applies the press along with its own scale.
++      if (cfg.magnification || iconNode == nullptr || visualScale < 0.0F) {
++        return;
++      }
++      iconNode->setScale(visualScale * click.scale());
++      applyBadgeVisual(
++          badge, cfg.position, kCellPad, kCellPad, iSize, std::max(kBadgeMinSize, iSize * kBadgeSizeRatio), 1.0F,
++          click.scale()
++      );
++    };
++    for (auto& item : instance.items) {
++      advance(item.click, item.pressNode, item.iconNode, item.badge, item.visualScale);
++    }
++    advance(
++        instance.launcherClick, instance.launcherPressNode, instance.launcherIconNode, nullptr,
++        instance.launcherVisualScale
++    );
++    return moving;
++  }
++
 +  namespace {
 +
 +  // Starts rebuilt items where their predecessors were, so they glide to the new slot.
@@ -951,7 +2179,7 @@ index 7b6430a..de12790 100644
    void syncDockItemRestPositions(DockInstance& instance, const DockConfig& cfg) {
      if (instance.row == nullptr) {
        return;
-@@ -1254,7 +1424,9 @@ namespace shell::dock {
+@@ -1254,7 +1618,9 @@ namespace shell::dock {
      if (cfg.launcherPosition == DockLauncherPosition::Start && instance.launcherArea != nullptr) {
        instance.launcherRestMainPos = vertical ? instance.launcherArea->y() : instance.launcherArea->x();
        instance.launcherRestCrossPos = vertical ? instance.launcherArea->x() : instance.launcherArea->y();
@@ -962,7 +2190,7 @@ index 7b6430a..de12790 100644
      }
      for (auto& item : instance.items) {
        if (item.area == nullptr) {
-@@ -1262,8 +1434,11 @@ namespace shell::dock {
+@@ -1262,8 +1628,11 @@ namespace shell::dock {
        }
        item.restMainPos = vertical ? item.area->y() : item.area->x();
        item.restCrossPos = vertical ? item.area->x() : item.area->y();
@@ -975,7 +2203,7 @@ index 7b6430a..de12790 100644
      if (cfg.launcherPosition == DockLauncherPosition::End && instance.launcherArea != nullptr) {
        instance.launcherRestMainPos = vertical ? instance.launcherArea->y() : instance.launcherArea->x();
        instance.launcherRestCrossPos = vertical ? instance.launcherArea->x() : instance.launcherArea->y();
-@@ -1306,6 +1481,9 @@ namespace shell::dock {
+@@ -1306,6 +1675,9 @@ namespace shell::dock {
      if (!instance.drag.active || instance.items.empty()) {
        return;
      }
@@ -986,10 +2214,31 @@ index 7b6430a..de12790 100644
      const float cellMain = static_cast<float>(cfg.iconSize) + 2.0F * kCellPad;
      const float pitch = cellMain + static_cast<float>(cfg.itemSpacing);
 diff --git a/src/shell/dock/dock_items.h b/src/shell/dock/dock_items.h
-index 3a66a07..5863b20 100644
+index 3a66a07..0895621 100644
 --- a/src/shell/dock/dock_items.h
 +++ b/src/shell/dock/dock_items.h
-@@ -37,14 +37,29 @@ namespace shell::dock {
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "render/animation/animation_manager.h"
++#include "shell/dock/click_motion.h"
+ #include "system/desktop_entry.h"
+ 
+ #include <array>
+@@ -12,6 +13,7 @@
+ class Box;
+ class ConfigService;
+ class Flex;
++class IconPressNode;
+ class IconResolver;
+ class Image;
+ class InputArea;
+@@ -34,17 +36,34 @@ namespace shell::dock {
+     std::string tooltipText;
+     Image* iconImage = nullptr;
+     Node* iconNode = nullptr;
++    IconPressNode* pressNode = nullptr;
++    motion::ClickMotion click;
      float restMainPos = 0.0F;
      float restCrossPos = 0.0F;
      float hoverMainOffset = 0.0F;
@@ -1019,11 +2268,117 @@ index 3a66a07..5863b20 100644
    struct DockItemAction {
      DesktopEntry entry;
      std::string idLower;
+@@ -81,6 +100,8 @@ namespace shell::dock {
+   );
+   void updateVisuals(DockInstance& instance, DockItemSceneDependencies deps, const DockSnapshot& snapshot);
+   bool updateHoverZoom(DockInstance& instance, const DockSnapshot& snapshot, float deltaMs);
++  // Advances the press and release of clicked icons. Call before updateHoverZoom. Returns true while any is moving.
++  bool updateClickMotion(DockInstance& instance, float deltaMs);
+   bool syncHoverPointerFromScene(DockInstance& instance, const DockConfig& cfg, float sceneX, float sceneY);
+   void clearHoverZoom(DockInstance& instance, const DockSnapshot& snapshot);
+   void syncDockItemRestPositions(DockInstance& instance, const DockConfig& cfg);
+diff --git a/src/shell/dock/dock_model.cpp b/src/shell/dock/dock_model.cpp
+index ba5666b..30ebe80 100644
+--- a/src/shell/dock/dock_model.cpp
++++ b/src/shell/dock/dock_model.cpp
+@@ -172,6 +172,9 @@ namespace shell::dock {
+       dockItem.entry = entry;
+       dockItem.idLower = StringUtils::toLower(entry.id);
+       dockItem.startupWmClassLower = StringUtils::toLower(entry.startupWmClass);
++      if (const auto icon = deps.config.appIcons.find(entry.id); icon != deps.config.appIcons.end()) {
++        dockItem.userIcon = icon->second;
++      }
+ 
+       if (const auto it = compositorIdByEntryId.find(dockItem.idLower); it != compositorIdByEntryId.end()) {
+         dockItem.running = true;
+@@ -236,6 +239,9 @@ namespace shell::dock {
+       if (a.items[i].startupWmClassLower != b.items[i].startupWmClassLower) {
+         return false;
+       }
++      if (a.items[i].userIcon != b.items[i].userIcon) {
++        return false;
++      }
+       if (a.items[i].customIconName != b.items[i].customIconName) {
+         return false;
+       }
+diff --git a/src/shell/dock/dock_model.h b/src/shell/dock/dock_model.h
+index 96f987f..a71d01c 100644
+--- a/src/shell/dock/dock_model.h
++++ b/src/shell/dock/dock_model.h
+@@ -23,6 +23,7 @@ namespace shell::dock {
+     // Compositor app id + WM class used to find windows (matches taskbar policy).
+     std::string windowLookupIdLower;
+     std::string windowLookupWmClassLower;
++    std::string userIcon; // image path or icon name chosen by the user
+     std::string customIconName;
+     std::shared_ptr<const ToplevelIconPixels> customIconPixels;
+     bool running = false;
 diff --git a/src/shell/settings/settings_registry_dock.cpp b/src/shell/settings/settings_registry_dock.cpp
-index 673d8ee..b52212b 100644
+index 673d8ee..f1914be 100644
 --- a/src/shell/settings/settings_registry_dock.cpp
 +++ b/src/shell/settings/settings_registry_dock.cpp
-@@ -43,6 +43,34 @@ namespace settings::registry {
+@@ -2,17 +2,60 @@
+ #include "config/schema/ranges.h"
+ #include "i18n/i18n.h"
+ #include "shell/control_center/shortcut_registry.h"
++#include "shell/dock/pinned_apps.h"
+ #include "shell/settings/settings_registry.h"
+ #include "shell/settings/settings_registry_common.h"
+ #include "system/directory_scanner.h"
+ 
++#include <algorithm>
++#include <cstddef>
+ #include <optional>
+ #include <string>
+ #include <string_view>
++#include <unordered_set>
+ #include <utility>
+ #include <vector>
+ 
+ namespace settings::registry {
++  namespace {
++
++    // One row per app in the dock, plus any other app that already has a chosen icon.
++    void addAppIcons(std::vector<SettingEntry>& entries, const DockConfig& dock) {
++      using i18n::tr;
++      std::vector<std::string> ids = dock.pinned;
++      for (const auto& override : dock.monitorOverrides) {
++        if (override.pinned) {
++          ids.insert(ids.end(), override.pinned->begin(), override.pinned->end());
++        }
++      }
++      const auto pinnedCount = static_cast<std::ptrdiff_t>(ids.size());
++      for (const auto& [id, icon] : dock.appIcons) {
++        if (!icon.empty()) {
++          ids.push_back(id);
++        }
++      }
++      std::sort(ids.begin() + pinnedCount, ids.end());
++
++      std::unordered_set<std::string> seen;
++      std::erase_if(ids, [&seen](const std::string& id) { return id.empty() || !seen.insert(id).second; });
++      for (const auto& app : shell::dock::pinned_apps::resolveEntries(ids)) {
++        const auto icon = dock.appIcons.find(app.id);
++        entries.push_back(makeEntry(
++            SettingsSection::Dock, "app-icons", app.name, tr("settings.schema.dock.app-icon.description"),
++            {"dock", "app_icons", app.id},
++            TextSetting{
++                .value = icon != dock.appIcons.end() ? icon->second : std::string{},
++                .placeholder = tr("settings.schema.dock.app-icon.placeholder"),
++                .browseMode = TextSettingBrowseMode::OpenFile,
++                .browseFileExtensions = DirectoryScanner::imageExtensionFilter(true),
++                .browseFallbackDirectory = "/usr/share/icons",
++            },
++            "custom app icon change image " + app.id
++        ));
++      }
++    }
++
++  } // namespace
+ 
+   void addDockSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env) {
+     using i18n::tr;
+@@ -43,6 +86,34 @@ namespace settings::registry {
            tr("settings.schema.dock.active-monitor-only.description"), path("active_monitor_only"),
            ToggleSetting{dock.activeMonitorOnly}, "monitor"
        ));
@@ -1058,6 +2413,37 @@ index 673d8ee..b52212b 100644
        entries.push_back(makeEntry(
            SettingsSection::Dock, "behavior", tr("settings.schema.shared.auto-hide.label"),
            tr("settings.schema.dock.auto-hide.description"), path("auto_hide"),
+@@ -282,6 +353,30 @@ namespace settings::registry {
+           tr("settings.schema.dock.inactive-icon-opacity.description"), path("inactive_opacity"),
+           sliderFor(dock.inactiveOpacity, noctalia::config::schema::kUnitRange, false), "unfocused alpha", true
+       ));
++      entries.push_back(makeEntry(
++          SettingsSection::Dock, "feedback", tr("settings.schema.dock.click-effect.label"),
++          tr("settings.schema.dock.click-effect.description"), path("click_effect"), ToggleSetting{dock.clickEffect},
++          "press animation bounce ripple light"
++      ));
++      entries.push_back(makeEntry(
++          SettingsSection::Dock, "feedback", tr("settings.schema.dock.hover-sound.label"),
++          tr("settings.schema.dock.hover-sound.description"), path("hover_sound"), ToggleSetting{dock.hoverSound},
++          "tick audio mute"
++      ));
++      {
++        auto entry = makeEntry(
++            SettingsSection::Dock, "feedback", tr("settings.schema.dock.hover-sound-volume.label"),
++            tr("settings.schema.dock.hover-sound-volume.description"), path("hover_sound_volume"),
++            sliderFor(dock.hoverSoundVolume, noctalia::config::schema::kUnitRange, false), "tick audio loudness"
++        );
++        entry.visibleWhen = [currentDock](const Config& current) {
++          return current.audio.enableSounds && currentDock(current).hoverSound;
++        };
++        entries.push_back(std::move(entry));
++      }
++      if (!monitorTable) {
++        addAppIcons(entries, cfg.dock);
++      }
+       entries.push_back(makeEntry(
+           SettingsSection::Dock, "pinned-apps", tr("settings.schema.dock.pinned-apps.label"),
+           tr("settings.schema.dock.pinned-apps.description"), path("pinned"), ListSetting{.items = dock.pinned},
 diff --git a/src/system/icon_resolver.cpp b/src/system/icon_resolver.cpp
 index 643e862..582949f 100644
 --- a/src/system/icon_resolver.cpp
@@ -1128,20 +2514,31 @@ index 8e7d457..009845f 100644
    bool dirHasIcon(std::size_t searchDir, const std::string& name, std::string_view extension) const;
  
 diff --git a/tests/config_schema_roundtrip_test.cpp b/tests/config_schema_roundtrip_test.cpp
-index 54b0bd9..62c5e0c 100644
+index 54b0bd9..4730f8d 100644
 --- a/tests/config_schema_roundtrip_test.cpp
 +++ b/tests/config_schema_roundtrip_test.cpp
-@@ -414,6 +414,9 @@ location = "https://example.invalid/bad"
+@@ -414,6 +414,12 @@ location = "https://example.invalid/bad"
      c.dock.iconSize = 40;
      c.dock.iconShadow = true;
      c.dock.iconSaturation = 0.82F;
 +    c.dock.iconStyle = DockIconStyle::Tinted;
 +    c.dock.iconTint = colorSpecFromRole(ColorRole::Secondary);
 +    c.dock.iconGlass = 0.6F;
++    c.dock.clickEffect = false;
++    c.dock.hoverSound = false;
++    c.dock.hoverSoundVolume = 0.3F;
      c.dock.border = colorSpecFromRole(ColorRole::Primary);
      c.dock.borderWidth = 1.5F;
      c.dock.radius = 20;
-@@ -432,6 +435,8 @@ location = "https://example.invalid/bad"
+@@ -423,6 +429,7 @@ location = "https://example.invalid/bad"
+     c.dock.radiusBottomRight = 16;
+     c.dock.launcherPosition = DockLauncherPosition::Start;
+     c.dock.pinned = {"firefox.desktop"};
++    c.dock.appIcons = {{"org.example.App", "/icons/app.svg"}, {"firefox", ""}};
+     c.dock.autoHideRevealDelayMs = 400;
+     c.dock.monitorOverrides = {DockMonitorOverride{
+         .tableName = "laptop",
+@@ -432,8 +439,13 @@ location = "https://example.invalid/bad"
          .iconSize = 36,
          .iconShadow = false,
          .iconSaturation = 0.25F,
@@ -1149,4 +2546,68 @@ index 54b0bd9..62c5e0c 100644
 +        .iconGlass = 0.4F,
          .autoHide = true,
          .autoHideRevealDelayMs = 0,
++        .clickEffect = true,
++        .hoverSound = true,
++        .hoverSoundVolume = 0.7F,
          .launcherPosition = DockLauncherPosition::End,
+         .pinned = std::vector<std::string>{"org.gnome.Nautilus.desktop"},
+     }};
+diff --git a/tests/settings_search_test.cpp b/tests/settings_search_test.cpp
+index 38d38fb..ed1d4be 100644
+--- a/tests/settings_search_test.cpp
++++ b/tests/settings_search_test.cpp
+@@ -2,17 +2,20 @@
+ // in every supported language (issue #4982: case-insensitive search only handled ASCII).
+ 
+ #include "config/config_types.h"
++#include "config/schema/config_schema.h"
+ #include "i18n/i18n_service.h"
+ #include "shell/settings/settings_registry.h"
+ #include "shell/settings/supported_languages.h"
+ #include "tests/test_check.h"
+ 
++#include <algorithm>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <glib.h>
+ #include <print>
+ #include <string>
+ #include <string_view>
++#include <vector>
+ 
+ namespace {
+ 
+@@ -24,6 +27,22 @@ namespace {
+     return out;
+   }
+ 
++  // Every dock option can be changed in the settings window, not just in the config file.
++  bool dockOptionsAreInSettings(const std::vector<settings::SettingEntry>& registry) {
++    bool complete = true;
++    for (const auto& field : noctalia::config::schema::dockSchema()) {
++      const std::string key{field.key};
++      // Per-monitor tables have pages of their own, and smart hiding is a choice of the auto-hide setting.
++      if (key != "monitor" && key != "smart_auto_hide" && !std::ranges::any_of(registry, [&key](const auto& entry) {
++            return entry.path.size() >= 2 && entry.path[0] == "dock" && entry.path[1] == key;
++          })) {
++        std::println(stderr, "settings_search_test: dock.{} has no control in the settings window", key);
++        complete = false;
++      }
++    }
++    return complete;
++  }
++
+ } // namespace
+ 
+ int main(int argc, char* argv[]) {
+@@ -58,4 +77,10 @@ int main(int argc, char* argv[]) {
+     totalFailures += failures;
+   }
+   TEST_CHECK(totalFailures == 0);
++
++  Config dockConfig{};
++  dockConfig.dock.appIcons["org.example.App"] = "/icons/app.svg";
++  TEST_CHECK(dockOptionsAreInSettings(
++      settings::buildSettingsRegistry(dockConfig, nullptr, nullptr, {.backgroundEffectBlurSupported = true})
++  ));
+ }

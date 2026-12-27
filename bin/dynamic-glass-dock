@@ -13,11 +13,18 @@ Usage:
   dynamic-glass-dock style [NAME]    Show or set the icon style: ${styles// /, }
   dynamic-glass-dock tint COLOR      Set the color of the tinted style, e.g. '#e58fa3'
   dynamic-glass-dock glass AMOUNT    Set the glass effect, 0.0 to 1.0
+  dynamic-glass-dock icon APP IMAGE  Give one app its own icon: an image file, or the name of an icon
+  dynamic-glass-dock icon APP reset  Go back to the app's own icon
+                                     APP is the ID shown under Settings > Dock > Pinned Apps, e.g. firefox
   dynamic-glass-dock --version       Show the installed version
 Anything else is passed on to Noctalia, e.g. dynamic-glass-dock msg settings-open dock
 EOF
 }
 version() { "$1" --version 2>/dev/null | grep -oE 'v[0-9]+(\.[0-9]+)+' | head -n 1 || true; }
+toml_string() {
+    local text=${1//\\/\\\\}
+    printf '"%s"' "${text//\"/\\\"}"
+}
 set_option() { "$glass" msg config-set "dock.$1" "$2" >/dev/null; }
 
 case "${1-}" in
@@ -42,6 +49,22 @@ glass)
     [[ $amount == .* ]] && amount=0$amount
     [[ $amount == *.* ]] || amount=$amount.0
     set_option icon_glass "$amount"
+    ;;
+icon)
+    app=${2-} image=${3-}
+    if [[ -z $app || -z $image ]]; then
+        echo "Give an app and an image, e.g. dynamic-glass-dock icon firefox ~/Pictures/firefox.svg" >&2
+        exit 2
+    fi
+    if [[ $image == reset ]]; then
+        image=
+    elif [[ -f $image ]]; then
+        image=$(realpath -s -- "$image")
+    elif [[ $image == */* ]]; then
+        echo "No such file: $image" >&2
+        exit 2
+    fi
+    set_option "app_icons.$(toml_string "${app%.desktop}")" "$(toml_string "$image")"
     ;;
 "")
     # A distribution update can move Noctalia ahead of this build. Then start the official one, so that the settings

@@ -42,6 +42,12 @@ official source, applies `patches/` and `overlay/`, compiles it and installs it 
 | `style NAME` | `icon_style` | `original`, `automatic`, `color`, `light`, `dark`, `grayscale`, `clear`, `tinted` |
 | `tint '#rrggbb'` | `icon_tint` | a hex color, or in the file also a theme color such as `primary` |
 | `glass N` | `icon_glass` | `0.0` to `1.0` |
+| `icon APP IMAGE` | `[dock.app_icons]`, one line per app | an image file or an icon name; `icon APP reset` goes back |
+| `msg config-set dock.click_effect false` | `click_effect` | `true`, `false` |
+| `msg config-set dock.hover_sound false` | `hover_sound` | `true`, `false`; also needs `[audio] enable_sounds = true` |
+| `msg config-set dock.hover_sound_volume N` | `hover_sound_volume` | `0.0` to `1.0` |
+
+`APP` is the desktop file's name without `.desktop`, as in `dock.pinned`. Every option is also in Settings > Dock.
 
 These commands need the shell to be running. When it is not, edit `~/.config/noctalia/config.toml`. Settings changed in
 the app are stored in `~/.local/state/noctalia/settings.toml` and win over that file.
@@ -55,7 +61,8 @@ Change the autostart back to `noctalia`, then run `./uninstall.sh`. The previous
 
 - New files go in `overlay/`, with the same paths as in Noctalia. Edits to existing files go in
   `patches/noctalia-v5.8.0.patch`.
-- The patched source is in `~/.cache/dynamic-glass-dock/noctalia-v5.8.0`. Edit and build there, then copy changed new
+- Run `./install.sh --keep-build`, or the build files are deleted after installing. The patched source is then in
+  `~/.cache/dynamic-glass-dock/noctalia-v5.8.0`. Edit and build there, then copy changed new
   files back to `overlay/` and regenerate the patch with `git diff --diff-filter=M`, excluding files from `overlay/`.
   `install.sh` resets that folder whenever `patches/` or `overlay/` change, so copy your work back first.
 - `./install.sh --test` builds and runs the dock's tests.

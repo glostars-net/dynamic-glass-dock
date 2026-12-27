@@ -13,12 +13,14 @@ work=${XDG_CACHE_HOME:-$HOME/.cache}/dynamic-glass-dock
 jobs=
 check_only=
 run_tests=
+keep_build=
 
 usage() {
     cat <<EOF
 Usage: ./install.sh [options]
   --check      Only check that everything needed to build is there
   --test       Also build and run the dock's tests before installing
+  --keep-build Keep the source and build files, for working on the code
   --jobs N     Compile N files at a time (default: what your memory allows)
   -h, --help   Show this help
 
@@ -33,6 +35,7 @@ while (($#)); do
     case $1 in
     --check) check_only=1 ;;
     --test) run_tests=1 ;;
+    --keep-build) keep_build=1 ;;
     --jobs) [[ ${2-} =~ ^[1-9][0-9]*$ ]] || die "--jobs needs a number"; jobs=$2; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
@@ -71,6 +74,8 @@ done
 
 say "Getting Noctalia $tag"
 mkdir -p "$work"
+free=$(df --output=avail -k "$work" | tail -n 1)
+((free > 1048576)) || die "compiling needs about 1 GB of free space in $work"
 source=$work/noctalia-$tag
 if [[ ! -d $source/.git ]] || ! git -C "$source" rev-parse --quiet --verify HEAD >/dev/null 2>&1; then
     git init --quiet "$source"
@@ -92,7 +97,8 @@ if [[ ! -f $work/applied || $(<"$work/applied") != "$state" ]]; then
     echo "$state" >"$work/applied"
 fi
 
-setup=(--prefix="$prefix" --buildtype=release -Dtests="$([[ $run_tests ]] && echo enabled || echo disabled)")
+# Optimizing across files makes the program about a quarter smaller at the same speed.
+setup=(--prefix="$prefix" --buildtype=release -Doptimization=2 -Db_lto=true -Dtests="$([[ $run_tests ]] && echo enabled || echo disabled)")
 if [[ -f $source/build/build.ninja ]]; then
     setup+=(--reconfigure)
 fi
@@ -112,7 +118,7 @@ if [[ -z $jobs ]]; then
     ((memory >= jobs)) || jobs=$((memory > 0 ? memory : 1))
 fi
 targets=(noctalia noctalia-pam-helper)
-tests=(dock_icon_style dock_icon_shadow dock_motion dock_edge_overlap dock_pinned_apps config_schema_roundtrip)
+tests=(dock_icon_style dock_icon_shadow dock_motion dock_edge_overlap dock_pinned_apps dock_click_motion dock_hover_sound config_schema_roundtrip settings_search)
 if [[ $run_tests ]]; then
     targets+=("${tests[@]/%/_test}")
 fi
@@ -128,7 +134,7 @@ fi
 
 say "Installing"
 stage=$(mktemp -d "$work/stage.XXXXXX")
-DESTDIR=$stage meson install -C "$source/build" --no-rebuild --quiet
+DESTDIR=$stage meson install -C "$source/build" --no-rebuild --strip --quiet
 "$stage$prefix/bin/noctalia" --version >/dev/null || die "the new build does not start; nothing was changed"
 mkdir -p "$(dirname "$prefix")" "$bindir"
 # Swap whole folders, so a running shell never sees a half-written install. The last version stays as a way back.
@@ -145,7 +151,11 @@ printf '%s\n' "${launcher/@PREFIX@/$quoted}" >"$bindir/dynamic-glass-dock.new"
 chmod +x "$bindir/dynamic-glass-dock.new"
 mv "$bindir/dynamic-glass-dock.new" "$bindir/dynamic-glass-dock"
 
-say "Installed $("$prefix/bin/noctalia" --version | head -n 1)"
+if [[ ! $keep_build ]]; then
+    rm -rf "$work" # hundreds of megabytes that are only needed while compiling
+fi
+
+say "Installed $("$prefix/bin/noctalia" --version | head -n 1), $(du -sh "$prefix" | cut -f 1)"
 cat <<EOF
 
 Next:
