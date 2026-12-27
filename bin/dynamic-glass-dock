@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Starts Noctalia with the Dynamic Glass Dock, or changes the dock's look while it runs.
+set -euo pipefail
+
+prefix=@PREFIX@
+glass=$prefix/bin/noctalia
+styles="original automatic color light dark grayscale clear tinted"
+
+usage() {
+    cat <<EOF
+Usage:
+  dynamic-glass-dock                 Start the shell with the glass dock
+  dynamic-glass-dock style [NAME]    Show or set the icon style: ${styles// /, }
+  dynamic-glass-dock tint COLOR      Set the color of the tinted style, e.g. '#e58fa3'
+  dynamic-glass-dock glass AMOUNT    Set the glass effect, 0.0 to 1.0
+  dynamic-glass-dock --version       Show the installed version
+Anything else is passed on to Noctalia, e.g. dynamic-glass-dock msg settings-open dock
+EOF
+}
+version() { "$1" --version 2>/dev/null | grep -oE 'v[0-9]+(\.[0-9]+)+' | head -n 1 || true; }
+set_option() { "$glass" msg config-set "dock.$1" "$2" >/dev/null; }
+
+case "${1-}" in
+-h | --help | help) usage ;;
+style)
+    if [[ -z ${2-} ]]; then
+        "$glass" msg config-get dock.icon_style | tr -d "'\""
+    elif [[ " $styles " == *" $2 "* ]]; then
+        set_option icon_style "\"$2\""
+    else
+        echo "Unknown style '$2'. Choose one of: ${styles// /, }" >&2
+        exit 2
+    fi
+    ;;
+tint)
+    [[ ${2-} =~ ^#[0-9A-Fa-f]{6}$ ]] || { echo "Give a color like '#e58fa3' (with the quotes)" >&2; exit 2; }
+    set_option icon_tint "\"$2\""
+    ;;
+glass)
+    [[ ${2-} =~ ^(0|1|0?\.[0-9]+|1\.0+)$ ]] || { echo "Give a number from 0.0 to 1.0" >&2; exit 2; }
+    amount=$2
+    [[ $amount == .* ]] && amount=0$amount
+    [[ $amount == *.* ]] || amount=$amount.0
+    set_option icon_glass "$amount"
+    ;;
+"")
+    # A distribution update can move Noctalia ahead of this build. Then start the official one, so that the settings
+    # file is never handled by an older version. DGD_FORCE=1 skips this check.
+    official=$(PATH=/usr/local/bin:/usr/bin command -v noctalia || true)
+    if [[ -n $official && -z ${DGD_FORCE-} ]]; then
+        have=$(version "$glass")
+        want=$(version "$official")
+        if [[ $have != "$want" ]]; then
+            echo "dynamic-glass-dock: built for Noctalia ${have:-unknown}, but ${want:-unknown} is installed." >&2
+            echo "Starting the official Noctalia. Update dynamic-glass-dock and run install.sh again." >&2
+            exec "$official"
+        fi
+    fi
+    exec "$glass"
+    ;;
+*) exec "$glass" "$@" ;;
+esac

@@ -1,0 +1,1106 @@
+diff --git a/assets/translations/en.json b/assets/translations/en.json
+index d904c4f..3a3a0ce 100644
+--- a/assets/translations/en.json
++++ b/assets/translations/en.json
+@@ -1481,6 +1481,7 @@
+         "history": "History",
+         "home": "Home",
+         "hot-corners": "Hot Corners",
++        "icon-style": "Icons",
+         "idle": "Idle",
+         "interface": "Interface",
+         "keybinds": "Keybinds",
+@@ -1615,6 +1616,16 @@
+           "none": "None"
+         }
+       },
++      "dock-icon-style": {
++        "automatic": "Automatic",
++        "clear": "Clear",
++        "color": "Full Color",
++        "dark": "Dark",
++        "grayscale": "Grayscale",
++        "light": "Light",
++        "original": "Original",
++        "tinted": "Tinted"
++      },
+       "dock-launcher-position": {
+         "end": "End",
+         "none": "None",
+@@ -2401,6 +2412,10 @@
+         "ends-margin": {
+           "description": "Inset from each end of the dock along its main axis"
+         },
++        "icon-glass": {
++          "description": "Strength of the glass highlights and shadows on styled icons",
++          "label": "Glass Effect"
++        },
+         "icon-saturation": {
+           "description": "Color saturation of application icons; 0 is grayscale",
+           "label": "Icon Saturation"
+@@ -2413,6 +2428,14 @@
+           "description": "Size of dock icons in pixels",
+           "label": "Icon Size"
+         },
++        "icon-style": {
++          "description": "Look of every app icon in the dock, including ones you add later; Original leaves them as they are, Automatic follows the light or dark theme",
++          "label": "Icon Style"
++        },
++        "icon-tint": {
++          "description": "Color of the Tinted icon style",
++          "label": "Tint Color"
++        },
+         "inactive-icon-opacity": {
+           "description": "Opacity of unfocused dock icons",
+           "label": "Inactive Icon Opacity"
+diff --git a/meson.build b/meson.build
+index b8653f1..976f49a 100644
+--- a/meson.build
++++ b/meson.build
+@@ -593,6 +593,7 @@ _noctalia_sources = files(
+   'src/shell/dock/dock_instance.cpp',
+   'src/shell/dock/dock_items.cpp',
+   'src/shell/dock/icon_shadow.cpp',
++  'src/shell/dock/icon_style.cpp',
+   'src/shell/dock/dock_model.cpp',
+   'src/shell/dock/pinned_apps.cpp',
+   'src/shell/desktop/desktop_widget.cpp',
+@@ -1283,6 +1284,8 @@ if build_tests
+     'disk_mounts',
+     'dock_edge_overlap',
+     'dock_icon_shadow',
++    'dock_icon_style',
++    'dock_motion',
+     'dock_pinned_apps',
+     'enterprise_credentials',
+     'event_link',
+diff --git a/src/config/config_types.cpp b/src/config/config_types.cpp
+index b1b7509..88207ef 100644
+--- a/src/config/config_types.cpp
++++ b/src/config/config_types.cpp
+@@ -687,6 +687,15 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
+   if (override.iconSaturation) {
+     resolved.iconSaturation = *override.iconSaturation;
+   }
++  if (override.iconStyle) {
++    resolved.iconStyle = *override.iconStyle;
++  }
++  if (override.iconTint) {
++    resolved.iconTint = *override.iconTint;
++  }
++  if (override.iconGlass) {
++    resolved.iconGlass = *override.iconGlass;
++  }
+   if (override.colorizeIcons) {
+     resolved.colorizeIcons = *override.colorizeIcons;
+   }
+diff --git a/src/config/config_types.h b/src/config/config_types.h
+index e34682b..347c497 100644
+--- a/src/config/config_types.h
++++ b/src/config/config_types.h
+@@ -700,6 +700,29 @@ constexpr EnumOption<DockLauncherPosition> kDockLauncherPositions[] = {
+     {DockLauncherPosition::End, "end", "settings.options.dock-launcher-position.end"},
+ };
+ 
++// Look of the app icons in the dock. Everything but Original redraws them as glass tiles.
++enum class DockIconStyle : std::uint8_t {
++  Original = 0,
++  Automatic = 1, // Light or Dark, following the theme
++  Color = 2,
++  Light = 3,
++  Dark = 4,
++  Grayscale = 5,
++  Clear = 6,
++  Tinted = 7,
++};
++
++constexpr EnumOption<DockIconStyle> kDockIconStyles[] = {
++    {DockIconStyle::Original, "original", "settings.options.dock-icon-style.original"},
++    {DockIconStyle::Automatic, "automatic", "settings.options.dock-icon-style.automatic"},
++    {DockIconStyle::Color, "color", "settings.options.dock-icon-style.color"},
++    {DockIconStyle::Light, "light", "settings.options.dock-icon-style.light"},
++    {DockIconStyle::Dark, "dark", "settings.options.dock-icon-style.dark"},
++    {DockIconStyle::Grayscale, "grayscale", "settings.options.dock-icon-style.grayscale"},
++    {DockIconStyle::Clear, "clear", "settings.options.dock-icon-style.clear"},
++    {DockIconStyle::Tinted, "tinted", "settings.options.dock-icon-style.tinted"},
++};
++
+ struct DockMonitorOverride {
+   // tableName is the TOML subtable key; match may be overridden explicitly.
+   std::string tableName;
+@@ -710,6 +733,9 @@ struct DockMonitorOverride {
+   std::optional<std::int32_t> iconSize;
+   std::optional<bool> iconShadow;
+   std::optional<float> iconSaturation;
++  std::optional<DockIconStyle> iconStyle;
++  std::optional<ColorSpec> iconTint;
++  std::optional<float> iconGlass;
+   std::optional<bool> colorizeIcons;
+   std::optional<std::int32_t> mainAxisPadding;
+   std::optional<std::int32_t> crossAxisPadding;
+@@ -788,6 +814,9 @@ struct DockConfig {
+   float activeOpacity = 1.0F;       // focused app icon opacity
+   float inactiveOpacity = 0.85F;    // non-focused app icon opacity
+   float iconSaturation = 1.0F;      // app icon saturation (0 = grayscale)
++  DockIconStyle iconStyle = DockIconStyle::Original;
++  ColorSpec iconTint = colorSpecFromRole(ColorRole::Primary); // color of the Tinted icon style
++  float iconGlass = 1.0F;                                     // strength of the glass lighting on styled icons
+   bool colorizeIcons = false;
+   bool showDots = false;         // show optional running window dots below app icons
+   bool showInstanceCount = true; // show a badge with count when app has >1 window
+diff --git a/src/config/schema/config_schema_dock.cpp b/src/config/schema/config_schema_dock.cpp
+index 73dfdf4..71d5f2b 100644
+--- a/src/config/schema/config_schema_dock.cpp
++++ b/src/config/schema/config_schema_dock.cpp
+@@ -19,6 +19,9 @@ namespace noctalia::config::schema {
+           optionalIntField(&DockMonitorOverride::iconSize, "icon_size", kDockIconSizeRange),
+           optionalBoolField(&DockMonitorOverride::iconShadow, "icon_shadow"),
+           optionalFloatField(&DockMonitorOverride::iconSaturation, "icon_saturation", kUnitRange),
++          optionalEnumField(&DockMonitorOverride::iconStyle, "icon_style", kDockIconStyles),
++          optionalColorField(&DockMonitorOverride::iconTint, "icon_tint"),
++          optionalFloatField(&DockMonitorOverride::iconGlass, "icon_glass", kUnitRange),
+           optionalBoolField(&DockMonitorOverride::colorizeIcons, "colorize_icons"),
+           optionalIntField(&DockMonitorOverride::mainAxisPadding, "main_axis_padding", kDockPaddingRange),
+           optionalIntField(&DockMonitorOverride::crossAxisPadding, "cross_axis_padding", kDockPaddingRange),
+@@ -90,6 +93,9 @@ namespace noctalia::config::schema {
+         field(&DockConfig::iconSize, "icon_size", kDockIconSizeRange),
+         field(&DockConfig::iconShadow, "icon_shadow"),
+         field(&DockConfig::iconSaturation, "icon_saturation", kUnitRange),
++        enumField(&DockConfig::iconStyle, "icon_style", kDockIconStyles),
++        colorField(&DockConfig::iconTint, "icon_tint"),
++        field(&DockConfig::iconGlass, "icon_glass", kUnitRange),
+         field(&DockConfig::colorizeIcons, "colorize_icons"),
+         field(&DockConfig::mainAxisPadding, "main_axis_padding", kDockPaddingRange),
+         field(&DockConfig::crossAxisPadding, "cross_axis_padding", kDockPaddingRange),
+diff --git a/src/shell/dock/dock.cpp b/src/shell/dock/dock.cpp
+index c9ee151..c1f3220 100644
+--- a/src/shell/dock/dock.cpp
++++ b/src/shell/dock/dock.cpp
+@@ -13,6 +13,7 @@
+ #include "shell/dock/dock_instance.h"
+ #include "shell/dock/dock_items.h"
+ #include "shell/dock/dock_model.h"
++#include "shell/dock/dock_motion.h"
+ #include "shell/dock/pinned_apps.h"
+ #include "shell/panel/panel_manager.h"
+ #include "shell/smart_auto_hide.h"
+@@ -222,6 +223,17 @@ namespace {
+            });
+   }
+ 
++  bool differsOnlyInPinned(DockConfig next, const DockConfig& previous) {
++    if (next.monitorOverrides.size() != previous.monitorOverrides.size()) {
++      return false;
++    }
++    next.pinned = previous.pinned;
++    for (std::size_t i = 0; i < next.monitorOverrides.size(); ++i) {
++      next.monitorOverrides[i].pinned = previous.monitorOverrides[i].pinned;
++    }
++    return next == previous;
++  }
++
+   std::vector<std::string> dockPinnedOverridePath(const shell::dock::DockInstance& instance) {
+     if (instance.pinnedOverridden && !instance.monitorOverrideTable.empty()) {
+       return {"dock", "monitor", instance.monitorOverrideTable, "pinned"};
+@@ -255,6 +267,12 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
+         if (newCfg == m_lastDockConfig && newShadow == m_lastShadow && newBarLayerStack == m_lastBarLayerStack) {
+           return;
+         }
++        if (newShadow == m_lastShadow
++            && newBarLayerStack == m_lastBarLayerStack
++            && differsOnlyInPinned(newCfg, m_lastDockConfig)) {
++          applyPinnedChange();
++          return;
++        }
+         if (newBarLayerStack != m_lastBarLayerStack && newCfg == m_lastDockConfig && newShadow == m_lastShadow) {
+           kLog.info("bar layer stack changed; recreating dock surfaces");
+         }
+@@ -287,6 +305,26 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
+   return true;
+ }
+ 
++// Pinning and reordering keep the surfaces, so the dock neither flashes nor hides mid-gesture.
++void Dock::applyPinnedChange() {
++  const auto& cfg = m_config->config().dock;
++  m_lastDockConfig = cfg;
++  const auto& outputs = m_platform->outputs();
++  for (auto& inst : m_instances) {
++    const auto it = std::ranges::find(outputs, inst->outputName, &WaylandOutput::name);
++    if (it == outputs.end()) {
++      continue;
++    }
++    inst->config.pinned = ConfigService::resolveForOutput(cfg, *it).pinned;
++    const auto* override = matchingDockMonitorOverride(cfg, *it);
++    inst->pinnedOverridden = override != nullptr && override->pinned.has_value();
++    if (inst->surface != nullptr) {
++      inst->surface->requestUpdate();
++    }
++  }
++  syncInstances(); // the last pin going away can remove a dock, the first can add one
++}
++
+ void Dock::reload() {
+   kLog.info("reloading config");
+   const auto& cfg = m_config->config().dock;
+@@ -788,13 +826,21 @@ void Dock::createInstance(const WaylandOutput& output) {
+         needsUpdate, needsLayout
+     );
+   });
+-  instance->surface->setFrameTickCallback([this, inst](float deltaMs) {
++  instance->surface->setFrameTickCallback([this, inst](float /*deltaMs*/) {
+     if (m_config == nullptr || m_renderContext == nullptr || !inst->config.magnification) {
+       return;
+     }
+-    if (shell::dock::updateHoverZoom(*inst, inst->snapshot, deltaMs) && inst->surface != nullptr) {
++    // Own clock: the surface delta also counts idle time and pointer events between frames.
++    const auto now = std::chrono::steady_clock::now();
++    const float stepMs = inst->motionTickAt.has_value()
++        ? std::chrono::duration<float, std::milli>(now - *inst->motionTickAt).count()
++        : shell::dock::motion::kFirstFrameMs;
++    if (shell::dock::updateHoverZoom(*inst, inst->snapshot, stepMs) && inst->surface != nullptr) {
++      inst->motionTickAt = now;
+       inst->surface->requestFrameTick();
+       inst->surface->requestRedraw();
++    } else {
++      inst->motionTickAt.reset();
+     }
+   });
+   instance->surface->setAnimationManager(&instance->animations);
+@@ -964,6 +1010,7 @@ void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, flo
+   shell::dock::dismissDockTooltip();
+   shell::dock::applyDragVisuals(instance, cfg);
+   if (instance.surface != nullptr) {
++    instance.surface->requestFrameTick();
+     instance.surface->requestRedraw();
+   }
+ }
+@@ -982,6 +1029,7 @@ void Dock::updateDrag(shell::dock::DockInstance& instance, float mainPos) {
+ 
+   shell::dock::applyDragVisuals(instance, cfg);
+   if (instance.surface != nullptr) {
++    instance.surface->requestFrameTick();
+     instance.surface->requestRedraw();
+   }
+ }
+@@ -1007,12 +1055,15 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
+   }
+ 
+   const auto& cfg = instance.config;
+-  if (wasActive) {
++  if (wasActive && !cfg.magnification) {
+     shell::dock::clearDragVisuals(instance, cfg);
+   }
+ 
+-  if (!commit || !wasActive || sourceIndex == targetIndex || sourceIndex >= cfg.pinned.size()) {
++  // Inserting before the next item is the slot it already has.
++  const bool sameSlot = targetIndex == sourceIndex || targetIndex == sourceIndex + 1U;
++  if (!commit || !wasActive || sameSlot || sourceIndex >= cfg.pinned.size()) {
+     if (instance.surface != nullptr) {
++      instance.surface->requestFrameTick();
+       instance.surface->requestRedraw();
+     }
+     return;
+@@ -1026,6 +1077,23 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
+     --insertAt;
+   }
+   pinnedList.insert(pinnedList.begin() + static_cast<std::ptrdiff_t>(insertAt), std::move(moved));
++  if (cfg.magnification) {
++    // Hold the new arrangement until the saved order rebuilds the row; give up if it never does.
++    instance.drag.settling = true;
++    instance.drag.sourceIndex = sourceIndex;
++    instance.drag.targetIndex = targetIndex;
++    instance.drag.holdTimer.start(std::chrono::milliseconds(1000), [inst = &instance] {
++      inst->drag.settling = false;
++      if (inst->surface != nullptr) {
++        inst->surface->requestFrameTick();
++        inst->surface->requestRedraw();
++      }
++    });
++    if (instance.surface != nullptr) {
++      instance.surface->requestFrameTick();
++      instance.surface->requestRedraw();
++    }
++  }
+   ConfigService* config = m_config;
+   auto path = dockPinnedOverridePath(instance);
+   DeferredCall::callLater([config, path = std::move(path), pinnedList = std::move(pinnedList)] mutable {
+diff --git a/src/shell/dock/dock.h b/src/shell/dock/dock.h
+index 719fe79..5c0f787 100644
+--- a/src/shell/dock/dock.h
++++ b/src/shell/dock/dock.h
+@@ -38,6 +38,7 @@ public:
+ 
+   bool initialize(CompositorPlatform& platform, ConfigService* config, RenderContext* renderContext);
+   void reload();
++  void applyPinnedChange();
+   // Re-resolves item icons on the existing surfaces; never recreates the layer surface.
+   void onIconThemeChanged();
+   void show();
+diff --git a/src/shell/dock/dock_instance.cpp b/src/shell/dock/dock_instance.cpp
+index 1761440..21e4dba 100644
+--- a/src/shell/dock/dock_instance.cpp
++++ b/src/shell/dock/dock_instance.cpp
+@@ -33,6 +33,14 @@ namespace shell::dock {
+       return cfg.autoHide;
+     }
+ 
++    constexpr float kRevealMs = 300.0F;
++    constexpr float kHideMs = 520.0F;
++
++    // Reversing a slide part-way covers less distance, so it takes less time.
++    constexpr auto kIconRestyleDelay = std::chrono::milliseconds(120);
++
++    float slideDurationFactor(float distance) noexcept { return std::clamp(distance, 0.35F, 1.0F); }
++
+     bool dockUsesAnyAutoHide(const DockConfig& cfg) noexcept { return cfg.autoHide || cfg.smartAutoHide; }
+ 
+     void applyDockScrollOffset(DockInstance& instance, const DockConfig& cfg) {
+@@ -375,6 +383,15 @@ namespace shell::dock {
+     // Palette reactivity.
+     instance.paletteConn = paletteChanged().connect([inst = &instance] {
+       applyPanelPalette(*inst, inst->config);
++      const DockIconStyle style = inst->config.iconStyle;
++      if (style == DockIconStyle::Automatic || style == DockIconStyle::Clear || style == DockIconStyle::Tinted) {
++        inst->iconRestyleTimer.start(kIconRestyleDelay, [inst] {
++          ++inst->modelSerial; // the next update rebuilds the items
++          if (inst->surface) {
++            inst->surface->requestUpdate();
++          }
++        });
++      }
+       if (inst->surface) {
+         inst->surface->requestRedraw();
+       }
+@@ -430,7 +447,7 @@ namespace shell::dock {
+     }
+ 
+     inst.hideAnimId = inst.animations.animate(
+-        current, 1.0F, Style::animNormal, Easing::EaseOutCubic,
++        current, 1.0F, kRevealMs * slideDurationFactor(1.0F - current), Easing::EaseOutCubic,
+         [&inst](float v) {
+           inst.hideOpacity = v;
+           syncDockSlideLayerTransform(inst, inst.config);
+@@ -453,7 +470,7 @@ namespace shell::dock {
+     }
+     const float current = inst.hideOpacity;
+     inst.hideAnimId = inst.animations.animate(
+-        current, 0.0F, Style::animNormal, Easing::EaseInQuad,
++        current, 0.0F, kHideMs * slideDurationFactor(current), Easing::EaseInOutCubic,
+         [&inst](float v) {
+           inst.hideOpacity = v;
+           syncDockSlideLayerTransform(inst, inst.config);
+diff --git a/src/shell/dock/dock_instance.h b/src/shell/dock/dock_instance.h
+index e69debe..dfc95fd 100644
+--- a/src/shell/dock/dock_instance.h
++++ b/src/shell/dock/dock_instance.h
+@@ -8,9 +8,11 @@
+ #include "shell/dock/dock_model.h"
+ #include "ui/signal.h"
+ 
++#include <chrono>
+ #include <cstdint>
+ #include <functional>
+ #include <memory>
++#include <optional>
+ #include <vector>
+ 
+ class Box;
+@@ -58,6 +60,8 @@ namespace shell::dock {
+     float maxScrollOffset = 0.0F;
+     InputDispatcher inputDispatcher;
+     std::vector<shell::dock::DockItemView> items;
++    std::vector<shell::dock::DockItemMotion> motionCarry;               // consumed by the next layout
++    std::optional<std::chrono::steady_clock::time_point> motionTickAt; // empty while icons are at rest
+     float iconRenderScale = 0.0F;
+     DockSnapshot snapshot;
+     bool pointerInside = false;
+@@ -68,7 +72,9 @@ namespace shell::dock {
+     float launcherRestMainPos = 0.0F;
+     float launcherRestCrossPos = 0.0F;
+     float launcherHoverMainOffset = 0.0F;
++    float launcherHoverMainVelocity = 0.0F;
+     float launcherVisualScale = -1.0F;
++    float launcherScaleVelocity = 0.0F;
+     AnimationManager::Id launcherScaleAnimId = 0;
+     // Auto-hide: tracks visibility [0,1] driven by hover. Starts hidden so a fade queued before the
+     // first scene build cannot animate from a visible state; the scene build sets the configured value.
+@@ -78,18 +84,20 @@ namespace shell::dock {
+     // smart_auto_hide: active workspace empty (or overview open); keep the dock visible.
+     bool smartAutoHidePinnedVisible = false;
+     Signal<>::ScopedConnection paletteConn;
++    Timer iconRestyleTimer; // waits for a palette fade to end before redrawing icons that follow it
+     bool suppressItemClick = false; // set on press-release when a hold/drag consumed the gesture
+ 
+     // Drag-to-reorder state.
+     struct DragState {
+       bool active = false;         // drag mode is live
+       bool armed = false;          // hold timer has fired; drag begins on next motion
++      bool settling = false;       // dropped in a new slot; holds it until the new order is saved
+       bool pinned = false;         // source item is pinned (only pinned items may be reordered)
+       std::size_t sourceIndex = 0; // index into snapshot.items being dragged
+       std::size_t targetIndex = 0; // current intended insert position (among pinned items)
+       float startMain = 0.0F;      // pointer main-axis position when press was received
+       float currentMain = 0.0F;    // current pointer main-axis position
+-      Timer holdTimer;             // fires after hold delay to arm the drag
++      Timer holdTimer;             // fires after hold delay to arm the drag; bounds settling
+     } drag;
+   };
+ 
+diff --git a/src/shell/dock/dock_items.cpp b/src/shell/dock/dock_items.cpp
+index 7b6430a..94cf913 100644
+--- a/src/shell/dock/dock_items.cpp
++++ b/src/shell/dock/dock_items.cpp
+@@ -11,7 +11,9 @@
+ #include "shell/dock/dock_geometry.h"
+ #include "shell/dock/dock_instance.h"
+ #include "shell/dock/dock_model.h"
++#include "shell/dock/dock_motion.h"
+ #include "shell/dock/icon_shadow.h"
++#include "shell/dock/icon_style.h"
+ #include "shell/tooltip/tooltip_manager.h"
+ #include "shell/tooltip/tooltip_placement.h"
+ #include "shell/wayland/layer_surface.h"
+@@ -28,9 +30,16 @@
+ #include <chrono>
+ #include <cmath>
+ #include <cstdint>
++#include <filesystem>
++#include <format>
++#include <functional>
+ #include <linux/input-event-codes.h>
+ #include <memory>
+ #include <numbers>
++#include <string>
++#include <string_view>
++#include <system_error>
++#include <unordered_map>
+ #include <utility>
+ #include <vector>
+ 
+@@ -49,13 +58,12 @@ namespace {
+   constexpr float kMinimizedIndicatorThickness = 2.0F;
+   constexpr float kCellPad = 6.0F;
+   constexpr float kLauncherGlyphSizeRatio = 0.8F;
+-  constexpr float kHoverZoomLerp = 0.28F;
+-  constexpr float kHoverZoomReferenceFrameMs = 1000.0F / 60.0F;
+   // Pointer hit padding (in item pitches) — keep generous so edge icons still magnify.
+   constexpr float kHoverZoomInfluence = 2.25F;
+   // Scale falloff radius — tighter than hit padding so neighbors stay closer to rest size.
+   constexpr float kHoverZoomFalloffInfluence = 1.5F;
+   constexpr std::int32_t kHoverZoomZScale = 100;
++  constexpr std::int32_t kLiftedZIndex = 1000; // above any magnified icon
+   constexpr auto kDragHoldDelay = std::chrono::milliseconds(300);
+ 
+   float pointerMainOnRow(const DockConfig& cfg, const InputArea* area, float localX, float localY) {
+@@ -149,6 +157,55 @@ namespace {
+     image->setSaturation(tint.has_value() ? 1.0F : dock.iconSaturation);
+   }
+ 
++  shell::dock::IconStyleOptions iconStyleOptions(const DockConfig& cfg) {
++    const Color tint = resolveColorSpec(cfg.iconTint);
++    const Color& surface = colorForRole(ColorRole::Surface);
++    return {
++        .style = cfg.iconStyle,
++        .tint = {tint.r, tint.g, tint.b},
++        .glass = cfg.iconGlass,
++        .lightTheme = 0.299F * surface.r + 0.587F * surface.g + 0.114F * surface.b > 0.5F,
++    };
++  }
++
++  // Styled icons, kept because the row is rebuilt whenever an app opens or closes. Main thread only.
++  const LoadedImageFile& styledIcon(
++      const std::string& iconPath, const std::optional<LoadedImageFile>& pixels, int size,
++      const shell::dock::IconStyleOptions& options
++  ) {
++    constexpr std::size_t kMaxCached = 96;
++    // Large enough for a clean downscale of bitmaps and for SVG detail.
++    constexpr int kMinSourceSize = 256;
++    static std::unordered_map<std::string, LoadedImageFile> cache;
++
++    std::string key;
++    if (pixels) {
++      const std::string_view bytes(reinterpret_cast<const char*>(pixels->rgba.data()), pixels->rgba.size());
++      key = std::format("pixels:{}x{}:{}", pixels->width, pixels->height, std::hash<std::string_view>{}(bytes));
++    } else {
++      std::error_code ec;
++      const auto modified = std::filesystem::last_write_time(iconPath, ec);
++      key = std::format("{}:{}", iconPath, ec ? 0 : modified.time_since_epoch().count());
++    }
++    key += std::format(
++        ":{}:{}:{:.3f}:{:.3f}:{:.3f}:{:.2f}:{}", size, static_cast<int>(options.style), options.tint[0],
++        options.tint[1], options.tint[2], options.glass, options.lightTheme
++    );
++    if (const auto it = cache.find(key); it != cache.end()) {
++      return it->second;
++    }
++    LoadedImageFile styled;
++    if (pixels) {
++      styled = shell::dock::makeStyledIcon(*pixels, size, options);
++    } else if (const auto loaded = loadImageFile(iconPath, std::max(size, kMinSourceSize)); loaded) {
++      styled = shell::dock::makeStyledIcon(*loaded, size, options);
++    }
++    if (cache.size() >= kMaxCached) {
++      cache.clear();
++    }
++    return cache.emplace(std::move(key), std::move(styled)).first->second;
++  }
++
+   float itemRestCenterMain(float restMainPos, float cellMain) { return restMainPos + cellMain * 0.5F; }
+ 
+   void applyItemMainOffset(InputArea* area, bool vertical, float restMain, float restCross, float offset) {
+@@ -162,23 +219,6 @@ namespace {
+     }
+   }
+ 
+-  float hoverZoomFrameLerp(float deltaMs) {
+-    const float clampedMs = std::clamp(deltaMs, 1.0F, 50.0F);
+-    return 1.0F - std::pow(1.0F - kHoverZoomLerp, clampedMs / kHoverZoomReferenceFrameMs);
+-  }
+-
+-  bool lerpHoverMainOffset(float& current, float target, float lerpFactor) {
+-    if (std::abs(current - target) <= 0.25F) {
+-      if (current != target) {
+-        current = target;
+-        return true;
+-      }
+-      return false;
+-    }
+-    current += (target - current) * lerpFactor;
+-    return true;
+-  }
+-
+   void computeSymmetricSpreadOffsets(const std::vector<float>& scales, float iconSize, std::vector<float>& outOffsets) {
+     const std::size_t count = scales.size();
+     outOffsets.assign(count, 0.0F);
+@@ -361,9 +401,9 @@ namespace {
+   }
+ 
+   bool applyHoverIconScale(
+-      Node* iconNode, float& visualScale, AnimationManager::Id& animId, shell::dock::DockInstance& instance,
+-      float targetScale, float restScale, float lerpFactor, DockEdge edge, float baseX, float baseY, float iconSize,
+-      Box* badge, float badgeSize
++      Node* iconNode, float& visualScale, float& velocity, AnimationManager::Id& animId,
++      shell::dock::DockInstance& instance, float targetScale, float restScale, const shell::dock::motion::Spring& spring,
++      float deltaMs, DockEdge edge, float baseX, float baseY, float iconSize, Box* badge, float badgeSize
+   ) {
+     if (iconNode == nullptr) {
+       return false;
+@@ -374,19 +414,13 @@ namespace {
+     }
+     if (visualScale < 0.0F) {
+       visualScale = restScale;
+-      applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, restScale);
++      velocity = 0.0F;
+     }
+-    if (std::abs(visualScale - targetScale) <= 0.002F) {
+-      if (std::abs(visualScale - targetScale) > 0.0F) {
+-        visualScale = targetScale;
+-        applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, targetScale);
+-      }
+-      return false;
+-    }
+-    const float next = visualScale + (targetScale - visualScale) * lerpFactor;
+-    visualScale = next;
+-    applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, next);
+-    return true;
++    const bool moving = shell::dock::motion::step(
++        visualScale, velocity, targetScale, spring, deltaMs, shell::dock::motion::kScaleEpsilon
++    );
++    applyHoverItemVisual(iconNode, badge, edge, baseX, baseY, iconSize, badgeSize, visualScale);
++    return moving;
+   }
+ 
+ } // namespace
+@@ -516,6 +550,23 @@ namespace shell::dock {
+         .callbacks = callbacks,
+     });
+ 
++    instance.motionCarry.clear();
++    if (cfg.magnification) {
++      instance.motionCarry.reserve(instance.items.size());
++      for (const auto& item : instance.items) {
++        instance.motionCarry.push_back(
++            DockItemMotion{
++                .idLower = item.idLower,
++                .main = item.restMainPos + item.hoverMainOffset + item.dragMainOffset,
++                .velocity = item.hoverMainVelocity + item.dragMainVelocity,
++                .scale = item.visualScale,
++                .scaleVelocity = item.scaleVelocity,
++                .lifted = item.lifted,
++            }
++        );
++      }
++    }
++
+     for (auto& item : instance.items) {
+       if (item.scaleAnimId != 0) {
+         instance.animations.cancel(item.scaleAnimId);
+@@ -559,6 +610,7 @@ namespace shell::dock {
+     for (std::size_t itemIndex = 0; itemIndex < itemModels.size(); ++itemIndex) {
+       const auto& model = itemModels[itemIndex];
+       auto& item = instance.items.emplace_back();
++      item.idLower = model.idLower;
+       DockItemAction action{
+           .entry = model.entry,
+           .idLower = model.idLower,
+@@ -576,13 +628,19 @@ namespace shell::dock {
+         areaNode->setSize(cellCross, cellMain);
+       }
+ 
++      const bool styled = cfg.iconStyle != DockIconStyle::Original;
++      // Styles start from the app's own artwork, so an icon theme's look doesn't show through.
++      const auto resolveIcon = [&](const std::string& name) {
++        return styled ? deps.iconResolver.resolveOriginal(name, iconDecodeTarget)
++                      : deps.iconResolver.resolve(name, iconDecodeTarget);
++      };
+       const bool preferDesktopIcon = deps.model.config.config().shell.appIconSource == AppIconSource::DESKTOP;
+       std::string iconPath = preferDesktopIcon && !model.entry.icon.empty()
+-          ? deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget)
++          ? resolveIcon(model.entry.icon)
+           : std::string{};
+       std::optional<LoadedImageFile> source;
+       if (iconPath.empty() && !model.customIconName.empty()) {
+-        iconPath = deps.iconResolver.resolve(model.customIconName, iconDecodeTarget);
++        iconPath = resolveIcon(model.customIconName);
+       }
+       if (iconPath.empty() && model.customIconPixels != nullptr && !model.customIconPixels->rgba.empty()) {
+         source = LoadedImageFile{
+@@ -592,7 +650,7 @@ namespace shell::dock {
+         };
+       }
+       if (!preferDesktopIcon && iconPath.empty() && !source.has_value() && !model.entry.icon.empty()) {
+-        iconPath = deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget);
++        iconPath = resolveIcon(model.entry.icon);
+       }
+       if (iconPath.empty() && !source.has_value()) {
+         if (const auto internal = internal_apps::metadataForDesktopEntry(model.entry); internal.has_value()) {
+@@ -605,9 +663,14 @@ namespace shell::dock {
+       const int density = static_cast<int>(
+           std::ceil(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale()) / iSize)
+       );
++      const int target =
++          static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
++      if (styled && (source.has_value() || !iconPath.empty())) {
++        if (const auto& image = styledIcon(iconPath, source, target, iconStyleOptions(cfg)); !image.rgba.empty()) {
++          source = image;
++        }
++      }
+       if (cfg.iconShadow && !source.has_value() && !iconPath.empty()) {
+-        const int target =
+-            static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
+         if (auto loaded = loadImageFile(iconPath, target); loaded) {
+           source = std::move(*loaded);
+         }
+@@ -1044,18 +1107,17 @@ namespace shell::dock {
+     // Magnification owns active/inactive scale via updateHoverZoom; kick it on focus updates.
+     if (cfg.magnification
+         && instance.surface != nullptr
+-        && updateHoverZoom(instance, snapshot, kHoverZoomReferenceFrameMs)) {
++        && updateHoverZoom(instance, snapshot, 0.0F)) {
+       instance.surface->requestFrameTick();
+       instance.surface->requestRedraw();
+     }
+   }
+ 
+-  void clearHoverZoom(DockInstance& instance, const DockSnapshot& snapshot) {
++  void clearHoverZoom(DockInstance& instance, const DockSnapshot& /*snapshot*/) {
+     instance.hoverPointerValid = false;
+     if (instance.surface == nullptr) {
+       return;
+     }
+-    updateHoverZoom(instance, snapshot, kHoverZoomReferenceFrameMs);
+     instance.surface->requestFrameTick();
+     instance.surface->requestRedraw();
+   }
+@@ -1092,17 +1154,37 @@ namespace shell::dock {
+     return true;
+   }
+ 
++  namespace {
++
++  // Where the current drag wants an item to sit, relative to its resting slot.
++  float dragTargetOffset(const DockInstance& instance, const DockConfig& cfg, std::size_t index, float pitch) {
++    const auto& drag = instance.drag;
++    if ((!drag.active && !drag.settling) || index >= cfg.pinned.size()) {
++      return 0.0F;
++    }
++    if (index == drag.sourceIndex) {
++      if (drag.active) {
++        return drag.currentMain - drag.startMain;
++      }
++      const std::size_t slot = drag.targetIndex > drag.sourceIndex ? drag.targetIndex - 1U : drag.targetIndex;
++      return (static_cast<float>(slot) - static_cast<float>(drag.sourceIndex)) * pitch;
++    }
++    if (index < drag.sourceIndex && index >= drag.targetIndex) {
++      return pitch;
++    }
++    if (index > drag.sourceIndex && index < drag.targetIndex) {
++      return -pitch;
++    }
++    return 0.0F;
++  }
++
++  } // namespace
++
+   bool updateHoverZoom(DockInstance& instance, const DockSnapshot& snapshot, float deltaMs) {
+     const auto& cfg = instance.config;
+     if (!cfg.magnification || instance.row == nullptr) {
+       return false;
+     }
+-    if (instance.drag.active) {
+-      applyDragVisuals(instance, cfg);
+-      return false;
+-    }
+-
+-    const float lerpFactor = hoverZoomFrameLerp(deltaMs);
+     const DockEdge edge = cfg.position;
+     const bool vertical = shell::dock::isVerticalEdge(edge);
+     const auto iSize = static_cast<float>(cfg.iconSize);
+@@ -1110,7 +1192,9 @@ namespace shell::dock {
+     const float itemPitch = cellMain + static_cast<float>(cfg.itemSpacing);
+     const float badgeSize = std::max(kBadgeMinSize, iSize * kBadgeSizeRatio);
+     const float baseLauncherScale = cfg.inactiveScale;
+-    const bool pointerActive = instance.pointerInside && instance.hoverPointerValid;
++    const bool dragActive = instance.drag.active;
++    const bool pointerActive = instance.pointerInside && instance.hoverPointerValid && !dragActive;
++    const motion::Spring& hoverSpring = pointerActive ? motion::kHoverIn : motion::kHoverOut;
+     const std::size_t itemCount = std::min(instance.items.size(), snapshot.items.size());
+     bool needsMoreFrames = false;
+ 
+@@ -1119,8 +1203,13 @@ namespace shell::dock {
+       Box* badge = nullptr;
+       Node* iconNode = nullptr;
+       float* visualScale = nullptr;
++      float* scaleVelocity = nullptr;
+       float* hoverMainOffset = nullptr;
++      float* hoverMainVelocity = nullptr;
+       AnimationManager::Id* scaleAnimId = nullptr;
++      DockItemView* item = nullptr; // null for the launcher button
++      float dragTarget = 0.0F;
++      bool held = false;
+       float restMainPos = 0.0F;
+       float restCrossPos = 0.0F;
+       float baseScale = 1.0F;
+@@ -1139,7 +1228,9 @@ namespace shell::dock {
+               .area = instance.launcherArea,
+               .iconNode = instance.launcherIconNode,
+               .visualScale = &instance.launcherVisualScale,
++              .scaleVelocity = &instance.launcherScaleVelocity,
+               .hoverMainOffset = &instance.launcherHoverMainOffset,
++              .hoverMainVelocity = &instance.launcherHoverMainVelocity,
+               .scaleAnimId = &instance.launcherScaleAnimId,
+               .restMainPos = instance.launcherRestMainPos,
+               .restCrossPos = instance.launcherRestCrossPos,
+@@ -1160,8 +1251,13 @@ namespace shell::dock {
+               .badge = item.badge,
+               .iconNode = iconNode,
+               .visualScale = &item.visualScale,
++              .scaleVelocity = &item.scaleVelocity,
+               .hoverMainOffset = &item.hoverMainOffset,
++              .hoverMainVelocity = &item.hoverMainVelocity,
+               .scaleAnimId = &item.scaleAnimId,
++              .item = &item,
++              .dragTarget = dragTargetOffset(instance, cfg, itemIndex, itemPitch),
++              .held = dragActive && itemIndex == instance.drag.sourceIndex,
+               .restMainPos = item.restMainPos,
+               .restCrossPos = item.restCrossPos,
+               .baseScale = model.active ? cfg.activeScale : cfg.inactiveScale,
+@@ -1175,7 +1271,9 @@ namespace shell::dock {
+               .area = instance.launcherArea,
+               .iconNode = instance.launcherIconNode,
+               .visualScale = &instance.launcherVisualScale,
++              .scaleVelocity = &instance.launcherScaleVelocity,
+               .hoverMainOffset = &instance.launcherHoverMainOffset,
++              .hoverMainVelocity = &instance.launcherHoverMainVelocity,
+               .scaleAnimId = &instance.launcherScaleAnimId,
+               .restMainPos = instance.launcherRestMainPos,
+               .restCrossPos = instance.launcherRestCrossPos,
+@@ -1195,7 +1293,7 @@ namespace shell::dock {
+                                                         cfg.magnificationScale, kHoverZoomFalloffInfluence
+                                                     )
+                                                   : 1.0F;
+-      slot.targetScale = slot.baseScale * hoverMultiplier;
++      slot.targetScale = slot.baseScale * (slot.held ? cfg.magnificationScale : hoverMultiplier);
+       slotScales.push_back(slot.targetScale);
+     }
+ 
+@@ -1221,20 +1319,36 @@ namespace shell::dock {
+     }
+ 
+     for (HoverSlot& slot : slots) {
+-      if (lerpHoverMainOffset(*slot.hoverMainOffset, pointerActive ? slot.targetMainOffset : 0.0F, lerpFactor)) {
+-        needsMoreFrames = true;
++      needsMoreFrames |= motion::step(
++          *slot.hoverMainOffset, *slot.hoverMainVelocity, slot.targetMainOffset, hoverSpring, deltaMs,
++          motion::kOffsetEpsilon
++      );
++      float mainOffset = *slot.hoverMainOffset;
++      if (slot.item != nullptr) {
++        const bool gliding = motion::step(
++            slot.item->dragMainOffset, slot.item->dragMainVelocity, slot.dragTarget,
++            slot.held ? motion::kDragFollow : motion::kDragGlide, deltaMs, motion::kOffsetEpsilon
++        );
++        needsMoreFrames |= gliding;
++        if (slot.held) {
++          slot.item->lifted = true;
++        } else if (!gliding) {
++          slot.item->lifted = false;
++        }
++        mainOffset += slot.item->dragMainOffset;
+       }
+-      applyItemMainOffset(slot.area, vertical, slot.restMainPos, slot.restCrossPos, *slot.hoverMainOffset);
++      applyItemMainOffset(slot.area, vertical, slot.restMainPos, slot.restCrossPos, mainOffset);
+ 
+-      if (applyHoverIconScale(
+-              slot.iconNode, *slot.visualScale, *slot.scaleAnimId, instance, slot.targetScale, slot.baseScale,
+-              lerpFactor, edge, slot.iconBaseX, slot.iconBaseY, iSize, slot.badge, badgeSize
+-          )) {
+-        needsMoreFrames = true;
+-      }
++      needsMoreFrames |= applyHoverIconScale(
++          slot.iconNode, *slot.visualScale, *slot.scaleVelocity, *slot.scaleAnimId, instance, slot.targetScale,
++          slot.baseScale, hoverSpring, deltaMs, edge, slot.iconBaseX, slot.iconBaseY, iSize, slot.badge, badgeSize
++      );
+ 
+       const float paintScale = *slot.visualScale > 0.0F ? *slot.visualScale : slot.targetScale;
+       applyHoverZoomZIndex(slot.area, paintScale);
++      if (slot.item != nullptr && slot.item->lifted && slot.area != nullptr) {
++        slot.area->setZIndex(kLiftedZIndex);
++      }
+       if (!instance.drag.active) {
+         syncHoveredTooltipAnchor(slot.area, cfg, iSize, paintScale);
+       }
+@@ -1246,6 +1360,34 @@ namespace shell::dock {
+     return needsMoreFrames;
+   }
+ 
++  namespace {
++
++  // Starts rebuilt items where their predecessors were, so they glide to the new slot.
++  void applyMotionCarry(DockInstance& instance) {
++    auto carry = std::move(instance.motionCarry);
++    instance.motionCarry.clear();
++    // Adding or removing an app resizes the pill, which moves every slot; only keep the scale then.
++    const bool sameLayout = carry.size() == instance.items.size();
++    for (auto& item : instance.items) {
++      const auto it = std::ranges::find(carry, item.idLower, &DockItemMotion::idLower);
++      if (it == carry.end()) {
++        continue;
++      }
++      if (it->scale > 0.0F) {
++        item.visualScale = it->scale;
++        item.scaleVelocity = it->scaleVelocity;
++      }
++      if (sameLayout) {
++        item.dragMainOffset = it->main - item.restMainPos;
++        item.dragMainVelocity = it->velocity;
++        item.lifted = it->lifted;
++      }
++      carry.erase(it);
++    }
++  }
++
++  } // namespace
++
+   void syncDockItemRestPositions(DockInstance& instance, const DockConfig& cfg) {
+     if (instance.row == nullptr) {
+       return;
+@@ -1254,7 +1396,9 @@ namespace shell::dock {
+     if (cfg.launcherPosition == DockLauncherPosition::Start && instance.launcherArea != nullptr) {
+       instance.launcherRestMainPos = vertical ? instance.launcherArea->y() : instance.launcherArea->x();
+       instance.launcherRestCrossPos = vertical ? instance.launcherArea->x() : instance.launcherArea->y();
+-      instance.launcherHoverMainOffset = 0.0F;
++      if (!cfg.magnification) {
++        instance.launcherHoverMainOffset = 0.0F;
++      }
+     }
+     for (auto& item : instance.items) {
+       if (item.area == nullptr) {
+@@ -1262,8 +1406,11 @@ namespace shell::dock {
+       }
+       item.restMainPos = vertical ? item.area->y() : item.area->x();
+       item.restCrossPos = vertical ? item.area->x() : item.area->y();
+-      item.hoverMainOffset = 0.0F;
++      if (!cfg.magnification) {
++        item.hoverMainOffset = 0.0F;
++      }
+     }
++    applyMotionCarry(instance);
+     if (cfg.launcherPosition == DockLauncherPosition::End && instance.launcherArea != nullptr) {
+       instance.launcherRestMainPos = vertical ? instance.launcherArea->y() : instance.launcherArea->x();
+       instance.launcherRestCrossPos = vertical ? instance.launcherArea->x() : instance.launcherArea->y();
+@@ -1306,6 +1453,9 @@ namespace shell::dock {
+     if (!instance.drag.active || instance.items.empty()) {
+       return;
+     }
++    if (cfg.magnification) {
++      return; // updateHoverZoom moves the icons, one frame at a time
++    }
+     const bool vertical = shell::dock::isVerticalEdge(cfg.position);
+     const float cellMain = static_cast<float>(cfg.iconSize) + 2.0F * kCellPad;
+     const float pitch = cellMain + static_cast<float>(cfg.itemSpacing);
+diff --git a/src/shell/dock/dock_items.h b/src/shell/dock/dock_items.h
+index 3a66a07..5863b20 100644
+--- a/src/shell/dock/dock_items.h
++++ b/src/shell/dock/dock_items.h
+@@ -37,14 +37,29 @@ namespace shell::dock {
+     float restMainPos = 0.0F;
+     float restCrossPos = 0.0F;
+     float hoverMainOffset = 0.0F;
++    float hoverMainVelocity = 0.0F;
+     float dragMainOffset = 0.0F; // additional offset applied while dragging this item
++    float dragMainVelocity = 0.0F;
++    bool lifted = false; // held, or still gliding home after release: drawn above its neighbours
+     bool isDragGhost = false;    // drawn at reduced opacity as the placeholder slot
+     float visualScale = -1.0F;
++    float scaleVelocity = 0.0F;
++    std::string idLower;
+     float visualOpacity = -1.0F;
+     AnimationManager::Id scaleAnimId = 0;
+     AnimationManager::Id opacityAnimId = 0;
+   };
+ 
++  // In-flight motion of one item, kept while the row is rebuilt so a reorder glides.
++  struct DockItemMotion {
++    std::string idLower;
++    float main = 0.0F;
++    float velocity = 0.0F;
++    float scale = 1.0F;
++    float scaleVelocity = 0.0F;
++    bool lifted = false;
++  };
++
+   struct DockItemAction {
+     DesktopEntry entry;
+     std::string idLower;
+diff --git a/src/shell/settings/settings_registry_dock.cpp b/src/shell/settings/settings_registry_dock.cpp
+index 673d8ee..b52212b 100644
+--- a/src/shell/settings/settings_registry_dock.cpp
++++ b/src/shell/settings/settings_registry_dock.cpp
+@@ -43,6 +43,34 @@ namespace settings::registry {
+           tr("settings.schema.dock.active-monitor-only.description"), path("active_monitor_only"),
+           ToggleSetting{dock.activeMonitorOnly}, "monitor"
+       ));
++      entries.push_back(makeEntry(
++          SettingsSection::Dock, "icon-style", tr("settings.schema.dock.icon-style.label"),
++          tr("settings.schema.dock.icon-style.description"), path("icon_style"),
++          enumSelect(kDockIconStyles, dock.iconStyle),
++          "glass grayscale greyscale monochrome light dark clear tinted color appearance theme mac"
++      ));
++      {
++        auto entry = makeEntry(
++            SettingsSection::Dock, "icon-style", tr("settings.schema.dock.icon-tint.label"),
++            tr("settings.schema.dock.icon-tint.description"), path("icon_tint"), colorSpecPicker(dock.iconTint),
++            "tinted color accent"
++        );
++        entry.visibleWhen = [currentDock](const Config& current) {
++          return currentDock(current).iconStyle == DockIconStyle::Tinted;
++        };
++        entries.push_back(std::move(entry));
++      }
++      {
++        auto entry = makeEntry(
++            SettingsSection::Dock, "icon-style", tr("settings.schema.dock.icon-glass.label"),
++            tr("settings.schema.dock.icon-glass.description"), path("icon_glass"),
++            sliderFor(dock.iconGlass, noctalia::config::schema::kUnitRange, false), "glass shine highlight rim gloss"
++        );
++        entry.visibleWhen = [currentDock](const Config& current) {
++          return currentDock(current).iconStyle != DockIconStyle::Original;
++        };
++        entries.push_back(std::move(entry));
++      }
+       entries.push_back(makeEntry(
+           SettingsSection::Dock, "behavior", tr("settings.schema.shared.auto-hide.label"),
+           tr("settings.schema.dock.auto-hide.description"), path("auto_hide"),
+diff --git a/src/system/icon_resolver.cpp b/src/system/icon_resolver.cpp
+index 643e862..582949f 100644
+--- a/src/system/icon_resolver.cpp
++++ b/src/system/icon_resolver.cpp
+@@ -745,6 +745,22 @@ const std::string& IconResolver::resolve(const std::string& iconName, int target
+   return ins->second;
+ }
+ 
++std::string IconResolver::resolveOriginal(const std::string& iconName, int targetSize) {
++  if (iconName.empty() || iconName.front() == '/') {
++    return resolve(iconName, targetSize);
++  }
++  ensureFresh();
++  const std::string key = iconName + '\x1F' + std::to_string(std::max(1, targetSize)) + "\x1Foriginal";
++  if (const auto it = m_cache.find(key); it != m_cache.end()) {
++    return it->second;
++  }
++  std::string icon = findIcon(iconName, std::max(1, targetSize), "hicolor");
++  if (icon.empty()) {
++    return resolve(iconName, targetSize);
++  }
++  return m_cache.emplace(key, std::move(icon)).first->second;
++}
++
+ ResolvedIcon IconResolver::resolveSymbolicPreferred(const std::string& iconName, int targetSize) {
+   if (iconName.empty()) {
+     return {};
+@@ -1147,7 +1163,7 @@ bool IconResolver::dirHasIcon(std::size_t searchDir, const std::string& name, st
+   return listed && pathExists(std::format("{}{}{}", dir.path, name, extension));
+ }
+ 
+-std::string IconResolver::findIcon(const std::string& name, int targetSize) const {
++std::string IconResolver::findIcon(const std::string& name, int targetSize, std::string_view onlyTheme) const {
+   // Absolute path — use directly
+   if (!name.empty() && name[0] == '/') {
+     return pathExists(name) ? name : std::string{};
+@@ -1175,6 +1191,9 @@ std::string IconResolver::findIcon(const std::string& name, int targetSize) cons
+     bool bestIsUpscale = true;
+     for (std::size_t i = 0; i < m_plan->searchDirs.size(); ++i) {
+       const IconSearchDir& dir = m_plan->searchDirs[i];
++      if (!onlyTheme.empty() && dir.theme != onlyTheme) {
++        continue;
++      }
+       if (dir.theme != theme) {
+         if (!best.empty()) {
+           return best;
+diff --git a/src/system/icon_resolver.h b/src/system/icon_resolver.h
+index 8e7d457..009845f 100644
+--- a/src/system/icon_resolver.h
++++ b/src/system/icon_resolver.h
+@@ -48,6 +48,9 @@ public:
+   // downscale gently instead of crushing a 1024px PNG. targetSize == 0 keeps the
+   // legacy "prefer scalable, then largest" behavior for callers that have no size.
+   const std::string& resolve(const std::string& iconName, int targetSize = 0);
++  // The icon the application itself ships (hicolor), ignoring the active icon theme's redrawn version. Falls back to
++  // resolve() when the application installs none.
++  std::string resolveOriginal(const std::string& iconName, int targetSize);
+   ResolvedIcon resolveSymbolicPreferred(const std::string& iconName, int targetSize = 0);
+   // Select status SVG artwork by logical size within the normal winner's theme.
+   // Returns empty when normal lookup selects application artwork or a bitmap.
+@@ -66,7 +69,7 @@ public:
+ private:
+   void rebuild();
+   void ensureFresh();
+-  std::string findIcon(const std::string& name, int targetSize) const;
++  std::string findIcon(const std::string& name, int targetSize, std::string_view onlyTheme = {}) const;
+   const IconDirIndex& dirIndex(std::size_t searchDir) const;
+   bool dirHasIcon(std::size_t searchDir, const std::string& name, std::string_view extension) const;
+ 
+diff --git a/tests/config_schema_roundtrip_test.cpp b/tests/config_schema_roundtrip_test.cpp
+index 54b0bd9..62c5e0c 100644
+--- a/tests/config_schema_roundtrip_test.cpp
++++ b/tests/config_schema_roundtrip_test.cpp
+@@ -414,6 +414,9 @@ location = "https://example.invalid/bad"
+     c.dock.iconSize = 40;
+     c.dock.iconShadow = true;
+     c.dock.iconSaturation = 0.82F;
++    c.dock.iconStyle = DockIconStyle::Tinted;
++    c.dock.iconTint = colorSpecFromRole(ColorRole::Secondary);
++    c.dock.iconGlass = 0.6F;
+     c.dock.border = colorSpecFromRole(ColorRole::Primary);
+     c.dock.borderWidth = 1.5F;
+     c.dock.radius = 20;
+@@ -432,6 +435,8 @@ location = "https://example.invalid/bad"
+         .iconSize = 36,
+         .iconShadow = false,
+         .iconSaturation = 0.25F,
++        .iconStyle = DockIconStyle::Grayscale,
++        .iconGlass = 0.4F,
+         .autoHide = true,
+         .autoHideRevealDelayMs = 0,
+         .launcherPosition = DockLauncherPosition::End,
