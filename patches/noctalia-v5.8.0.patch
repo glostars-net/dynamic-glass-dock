@@ -447,7 +447,7 @@ index e69debe..dfc95fd 100644
    };
  
 diff --git a/src/shell/dock/dock_items.cpp b/src/shell/dock/dock_items.cpp
-index 7b6430a..94cf913 100644
+index 7b6430a..de12790 100644
 --- a/src/shell/dock/dock_items.cpp
 +++ b/src/shell/dock/dock_items.cpp
 @@ -11,7 +11,9 @@
@@ -492,7 +492,39 @@ index 7b6430a..94cf913 100644
    constexpr auto kDragHoldDelay = std::chrono::milliseconds(300);
  
    float pointerMainOnRow(const DockConfig& cfg, const InputArea* area, float localX, float localY) {
-@@ -149,6 +157,55 @@ namespace {
+@@ -86,6 +94,31 @@ namespace {
+     return std::max(1, static_cast<int>(std::round(static_cast<float>(cfg.iconSize) * dockIconPeakScale(cfg))));
+   }
+ 
++  // Artwork size to start styling from: large enough for a clean downscale of bitmaps and for SVG detail.
++  constexpr int kMinStyleSourceSize = 256;
++
++  // A styled icon is drawn at a power of two times its resting size. At rest every screen pixel then averages a whole
++  // block of texels, which keeps edges sharp; any other ratio blends in a smaller, blurry copy of the icon.
++  struct StyledIconTexture {
++    int size = 1;
++    bool mipmap = false;
++  };
++
++  StyledIconTexture styledIconTexture(const DockConfig& cfg, float renderScale) {
++    // Up to this many texels per pixel, plain linear filtering is clean and sharper than mipmaps.
++    constexpr float kMaxLinearRatio = 2.6F;
++    int factor = 2;
++    while (static_cast<float>(factor) < dockIconPeakScale(cfg)) {
++      factor *= 2;
++    }
++    const float smallest = std::max(0.1F, std::min({1.0F, cfg.activeScale, cfg.inactiveScale}));
++    const float pixels = std::round(static_cast<float>(cfg.iconSize) * std::max(1.0F, renderScale));
++    return {
++        .size = std::max(1, static_cast<int>(pixels)) * factor,
++        .mipmap = static_cast<float>(factor) / smallest > kMaxLinearRatio,
++    };
++  }
++
+   ImageSourceOptions dockIconSourceOptions(const DockConfig& cfg) {
+     return {.targetSize = cfg.iconSize, .oversample = dockIconPeakScale(cfg), .mipmap = true};
+   }
+@@ -149,6 +182,53 @@ namespace {
      image->setSaturation(tint.has_value() ? 1.0F : dock.iconSaturation);
    }
  
@@ -513,8 +545,6 @@ index 7b6430a..94cf913 100644
 +      const shell::dock::IconStyleOptions& options
 +  ) {
 +    constexpr std::size_t kMaxCached = 96;
-+    // Large enough for a clean downscale of bitmaps and for SVG detail.
-+    constexpr int kMinSourceSize = 256;
 +    static std::unordered_map<std::string, LoadedImageFile> cache;
 +
 +    std::string key;
@@ -536,7 +566,7 @@ index 7b6430a..94cf913 100644
 +    LoadedImageFile styled;
 +    if (pixels) {
 +      styled = shell::dock::makeStyledIcon(*pixels, size, options);
-+    } else if (const auto loaded = loadImageFile(iconPath, std::max(size, kMinSourceSize)); loaded) {
++    } else if (const auto loaded = loadImageFile(iconPath, std::max(size, kMinStyleSourceSize)); loaded) {
 +      styled = shell::dock::makeStyledIcon(*loaded, size, options);
 +    }
 +    if (cache.size() >= kMaxCached) {
@@ -548,7 +578,7 @@ index 7b6430a..94cf913 100644
    float itemRestCenterMain(float restMainPos, float cellMain) { return restMainPos + cellMain * 0.5F; }
  
    void applyItemMainOffset(InputArea* area, bool vertical, float restMain, float restCross, float offset) {
-@@ -162,23 +219,6 @@ namespace {
+@@ -162,23 +242,6 @@ namespace {
      }
    }
  
@@ -572,7 +602,7 @@ index 7b6430a..94cf913 100644
    void computeSymmetricSpreadOffsets(const std::vector<float>& scales, float iconSize, std::vector<float>& outOffsets) {
      const std::size_t count = scales.size();
      outOffsets.assign(count, 0.0F);
-@@ -361,9 +401,9 @@ namespace {
+@@ -361,9 +424,9 @@ namespace {
    }
  
    bool applyHoverIconScale(
@@ -585,7 +615,7 @@ index 7b6430a..94cf913 100644
    ) {
      if (iconNode == nullptr) {
        return false;
-@@ -374,19 +414,13 @@ namespace {
+@@ -374,19 +437,13 @@ namespace {
      }
      if (visualScale < 0.0F) {
        visualScale = restScale;
@@ -611,7 +641,7 @@ index 7b6430a..94cf913 100644
    }
  
  } // namespace
-@@ -516,6 +550,23 @@ namespace shell::dock {
+@@ -516,6 +573,23 @@ namespace shell::dock {
          .callbacks = callbacks,
      });
  
@@ -635,7 +665,7 @@ index 7b6430a..94cf913 100644
      for (auto& item : instance.items) {
        if (item.scaleAnimId != 0) {
          instance.animations.cancel(item.scaleAnimId);
-@@ -559,6 +610,7 @@ namespace shell::dock {
+@@ -559,6 +633,7 @@ namespace shell::dock {
      for (std::size_t itemIndex = 0; itemIndex < itemModels.size(); ++itemIndex) {
        const auto& model = itemModels[itemIndex];
        auto& item = instance.items.emplace_back();
@@ -643,14 +673,15 @@ index 7b6430a..94cf913 100644
        DockItemAction action{
            .entry = model.entry,
            .idLower = model.idLower,
-@@ -576,13 +628,19 @@ namespace shell::dock {
+@@ -576,13 +651,20 @@ namespace shell::dock {
          areaNode->setSize(cellCross, cellMain);
        }
  
 +      const bool styled = cfg.iconStyle != DockIconStyle::Original;
++      const StyledIconTexture styledTexture = styledIconTexture(cfg, renderer.renderScale());
 +      // Styles start from the app's own artwork, so an icon theme's look doesn't show through.
 +      const auto resolveIcon = [&](const std::string& name) {
-+        return styled ? deps.iconResolver.resolveOriginal(name, iconDecodeTarget)
++        return styled ? deps.iconResolver.resolveOriginal(name, std::max(styledTexture.size, kMinStyleSourceSize))
 +                      : deps.iconResolver.resolve(name, iconDecodeTarget);
 +      };
        const bool preferDesktopIcon = deps.model.config.config().shell.appIconSource == AppIconSource::DESKTOP;
@@ -665,7 +696,7 @@ index 7b6430a..94cf913 100644
        }
        if (iconPath.empty() && model.customIconPixels != nullptr && !model.customIconPixels->rgba.empty()) {
          source = LoadedImageFile{
-@@ -592,7 +650,7 @@ namespace shell::dock {
+@@ -592,7 +674,7 @@ namespace shell::dock {
          };
        }
        if (!preferDesktopIcon && iconPath.empty() && !source.has_value() && !model.entry.icon.empty()) {
@@ -674,24 +705,39 @@ index 7b6430a..94cf913 100644
        }
        if (iconPath.empty() && !source.has_value()) {
          if (const auto internal = internal_apps::metadataForDesktopEntry(model.entry); internal.has_value()) {
-@@ -605,9 +663,14 @@ namespace shell::dock {
+@@ -605,6 +687,15 @@ namespace shell::dock {
        const int density = static_cast<int>(
            std::ceil(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale()) / iSize)
        );
-+      const int target =
-+          static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
++      bool sourceMipmap = true;
 +      if (styled && (source.has_value() || !iconPath.empty())) {
-+        if (const auto& image = styledIcon(iconPath, source, target, iconStyleOptions(cfg)); !image.rgba.empty()) {
++        const shell::dock::IconStyleOptions styleOptions = iconStyleOptions(cfg);
++        if (const auto& image = styledIcon(iconPath, source, styledTexture.size, styleOptions);
++            !image.rgba.empty()) {
 +          source = image;
++          sourceMipmap = styledTexture.mipmap;
 +        }
 +      }
        if (cfg.iconShadow && !source.has_value() && !iconPath.empty()) {
--        const int target =
--            static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
-         if (auto loaded = loadImageFile(iconPath, target); loaded) {
-           source = std::move(*loaded);
-         }
-@@ -1044,18 +1107,17 @@ namespace shell::dock {
+         const int target =
+             static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
+@@ -615,13 +706,13 @@ namespace shell::dock {
+       auto iconImg = ui::image({
+           .width = iSize,
+           .height = iSize,
+-          .configure = [&renderer, &source, iconPath, iconOptions = dockIconSourceOptions(cfg),
++          .configure = [&renderer, &source, sourceMipmap, iconPath, iconOptions = dockIconSourceOptions(cfg),
+                         &shell = deps.model.config.config().shell, &cfg](Image& image) {
+             image.setAppIconColorization(effectiveShellAppIconColorizationTint(shell, cfg.colorizeIcons));
+             if (source) {
+               image.setSourceRaw(
+                   renderer, source->rgba.data(), source->rgba.size(), source->width, source->height, 0,
+-                  PixmapFormat::RGBA, true
++                  PixmapFormat::RGBA, sourceMipmap
+               );
+             } else if (!iconPath.empty()) {
+               image.setSourceFile(renderer, iconPath, iconOptions);
+@@ -1044,18 +1135,17 @@ namespace shell::dock {
      // Magnification owns active/inactive scale via updateHoverZoom; kick it on focus updates.
      if (cfg.magnification
          && instance.surface != nullptr
@@ -712,7 +758,7 @@ index 7b6430a..94cf913 100644
      instance.surface->requestFrameTick();
      instance.surface->requestRedraw();
    }
-@@ -1092,17 +1154,37 @@ namespace shell::dock {
+@@ -1092,17 +1182,37 @@ namespace shell::dock {
      return true;
    }
  
@@ -756,7 +802,7 @@ index 7b6430a..94cf913 100644
      const DockEdge edge = cfg.position;
      const bool vertical = shell::dock::isVerticalEdge(edge);
      const auto iSize = static_cast<float>(cfg.iconSize);
-@@ -1110,7 +1192,9 @@ namespace shell::dock {
+@@ -1110,7 +1220,9 @@ namespace shell::dock {
      const float itemPitch = cellMain + static_cast<float>(cfg.itemSpacing);
      const float badgeSize = std::max(kBadgeMinSize, iSize * kBadgeSizeRatio);
      const float baseLauncherScale = cfg.inactiveScale;
@@ -767,7 +813,7 @@ index 7b6430a..94cf913 100644
      const std::size_t itemCount = std::min(instance.items.size(), snapshot.items.size());
      bool needsMoreFrames = false;
  
-@@ -1119,8 +1203,13 @@ namespace shell::dock {
+@@ -1119,8 +1231,13 @@ namespace shell::dock {
        Box* badge = nullptr;
        Node* iconNode = nullptr;
        float* visualScale = nullptr;
@@ -781,7 +827,7 @@ index 7b6430a..94cf913 100644
        float restMainPos = 0.0F;
        float restCrossPos = 0.0F;
        float baseScale = 1.0F;
-@@ -1139,7 +1228,9 @@ namespace shell::dock {
+@@ -1139,7 +1256,9 @@ namespace shell::dock {
                .area = instance.launcherArea,
                .iconNode = instance.launcherIconNode,
                .visualScale = &instance.launcherVisualScale,
@@ -791,7 +837,7 @@ index 7b6430a..94cf913 100644
                .scaleAnimId = &instance.launcherScaleAnimId,
                .restMainPos = instance.launcherRestMainPos,
                .restCrossPos = instance.launcherRestCrossPos,
-@@ -1160,8 +1251,13 @@ namespace shell::dock {
+@@ -1160,8 +1279,13 @@ namespace shell::dock {
                .badge = item.badge,
                .iconNode = iconNode,
                .visualScale = &item.visualScale,
@@ -805,7 +851,7 @@ index 7b6430a..94cf913 100644
                .restMainPos = item.restMainPos,
                .restCrossPos = item.restCrossPos,
                .baseScale = model.active ? cfg.activeScale : cfg.inactiveScale,
-@@ -1175,7 +1271,9 @@ namespace shell::dock {
+@@ -1175,7 +1299,9 @@ namespace shell::dock {
                .area = instance.launcherArea,
                .iconNode = instance.launcherIconNode,
                .visualScale = &instance.launcherVisualScale,
@@ -815,7 +861,7 @@ index 7b6430a..94cf913 100644
                .scaleAnimId = &instance.launcherScaleAnimId,
                .restMainPos = instance.launcherRestMainPos,
                .restCrossPos = instance.launcherRestCrossPos,
-@@ -1195,7 +1293,7 @@ namespace shell::dock {
+@@ -1195,7 +1321,7 @@ namespace shell::dock {
                                                          cfg.magnificationScale, kHoverZoomFalloffInfluence
                                                      )
                                                    : 1.0F;
@@ -824,7 +870,7 @@ index 7b6430a..94cf913 100644
        slotScales.push_back(slot.targetScale);
      }
  
-@@ -1221,20 +1319,36 @@ namespace shell::dock {
+@@ -1221,20 +1347,36 @@ namespace shell::dock {
      }
  
      for (HoverSlot& slot : slots) {
@@ -870,7 +916,7 @@ index 7b6430a..94cf913 100644
        if (!instance.drag.active) {
          syncHoveredTooltipAnchor(slot.area, cfg, iSize, paintScale);
        }
-@@ -1246,6 +1360,34 @@ namespace shell::dock {
+@@ -1246,6 +1388,34 @@ namespace shell::dock {
      return needsMoreFrames;
    }
  
@@ -905,7 +951,7 @@ index 7b6430a..94cf913 100644
    void syncDockItemRestPositions(DockInstance& instance, const DockConfig& cfg) {
      if (instance.row == nullptr) {
        return;
-@@ -1254,7 +1396,9 @@ namespace shell::dock {
+@@ -1254,7 +1424,9 @@ namespace shell::dock {
      if (cfg.launcherPosition == DockLauncherPosition::Start && instance.launcherArea != nullptr) {
        instance.launcherRestMainPos = vertical ? instance.launcherArea->y() : instance.launcherArea->x();
        instance.launcherRestCrossPos = vertical ? instance.launcherArea->x() : instance.launcherArea->y();
@@ -916,7 +962,7 @@ index 7b6430a..94cf913 100644
      }
      for (auto& item : instance.items) {
        if (item.area == nullptr) {
-@@ -1262,8 +1406,11 @@ namespace shell::dock {
+@@ -1262,8 +1434,11 @@ namespace shell::dock {
        }
        item.restMainPos = vertical ? item.area->y() : item.area->x();
        item.restCrossPos = vertical ? item.area->x() : item.area->y();
@@ -929,7 +975,7 @@ index 7b6430a..94cf913 100644
      if (cfg.launcherPosition == DockLauncherPosition::End && instance.launcherArea != nullptr) {
        instance.launcherRestMainPos = vertical ? instance.launcherArea->y() : instance.launcherArea->x();
        instance.launcherRestCrossPos = vertical ? instance.launcherArea->x() : instance.launcherArea->y();
-@@ -1306,6 +1453,9 @@ namespace shell::dock {
+@@ -1306,6 +1481,9 @@ namespace shell::dock {
      if (!instance.drag.active || instance.items.empty()) {
        return;
      }
